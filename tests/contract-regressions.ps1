@@ -1,5 +1,5 @@
 #requires -Version 7.0
-param([string]$Tool=(Join-Path $PSScriptRoot '../artifacts/dotcheck-1.0.0-win-x64/dotcheck.exe'))
+param([string]$Tool=(Join-Path $PSScriptRoot '../artifacts/dotcheck-1.1.0-win-x64/dotcheck.exe'))
 $ErrorActionPreference='Stop';$Tool=[IO.Path]::GetFullPath($Tool)
 $root=Join-Path ([IO.Path]::GetTempPath()) ('dotcheck-contract-'+[guid]::NewGuid().ToString('N'));[void](New-Item -ItemType Directory $root)
 $baseline=Join-Path $PSScriptRoot '../reference/powershell/dotcheck.ps1';$sim=Join-Path $PSScriptRoot 'Simulator/bin/Release/net10.0/dotnet.exe'
@@ -84,7 +84,8 @@ try{
         }
     }
     $version = & $Tool --version -Json | ConvertFrom-Json
-    Assert ($LASTEXITCODE -eq 0 -and $version.toolVersion -eq '1.0.0' -and $version.buildId -and
+    $expectedVersion = ([xml](Get-Content -LiteralPath (Join-Path $PSScriptRoot '../src/dotcheck/dotcheck.csproj') -Raw)).Project.PropertyGroup.Version
+    Assert ($LASTEXITCODE -eq 0 -and $version.toolVersion -eq $expectedVersion -and $version.buildId -and
         $version.runtimeId -eq 'win-x64' -and $version.buildMode -in @('managed','nativeAot') -and 'maxOutputBytes' -in $version.capabilities) 'version and capabilities'
 
     $oldJournal = Join-Path $root 'legacy.jsonl'

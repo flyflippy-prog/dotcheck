@@ -11,7 +11,7 @@ Use a clean source revision and a new package directory:
 
 ```powershell
 pwsh -NoProfile -File .\scripts\verify.ps1 -RequireFileSymlink `
-  -PackageOutputDirectory artifacts/dotcheck-1.0.0-win-x64
+  -PackageOutputDirectory artifacts/dotcheck-1.1.0-win-x64
 ```
 
 This packages the managed Windows x64 executable and tests that binary. Release
@@ -37,8 +37,8 @@ a release archive. Preserve third-party notices; do not replace them with Apache
 Create and push a `vMAJOR.MINOR.PATCH` tag matching the project version.
 `.github/workflows/release.yml` checks the tag, builds the managed package, runs
 acceptance checks, uploads the ZIP/checksum, and creates a draft GitHub Release.
-It also tests the portable ZIP with WinGet on the disposable build runner before
-uploading release assets.
+It runs filtered MTP with its TRX extension and tests the portable ZIP with
+WinGet on the disposable build runner before uploading release assets.
 An existing empty draft can be populated. Published releases and existing assets
 are preserved. Only the draft job has `contents: write`.
 

@@ -167,7 +167,7 @@ checks; the normal published smoke selects its passing test.
 Create a distributable ZIP in a new directory:
 
 ```powershell
-pwsh -NoProfile -File .\scripts\package.ps1 -OutputDirectory artifacts/dotcheck-1.0.0-win-x64
+pwsh -NoProfile -File .\scripts\package.ps1 -OutputDirectory artifacts/dotcheck-1.1.0-win-x64
 ```
 
 The release workflow tests the packaged executable and creates a draft GitHub

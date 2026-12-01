@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag, such as v1.0.0
+        description: Existing release tag, such as v1.1.0
         required: true
         type: string
 
@@ -60,6 +60,7 @@ jobs:
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
         run: |
           ./scripts/verify.ps1 -RequireFileSymlink -PackageOutputDirectory "artifacts/dotcheck-$env:RELEASE_VERSION-win-x64"
+          ./tests/mtp-smoke.ps1 -Tool "artifacts/dotcheck-$env:RELEASE_VERSION-win-x64/dotcheck.exe"
       - name: Test WinGet portable installation
         env:
           RELEASE_VERSION: ${{ steps.version.outputs.version }}

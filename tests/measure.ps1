@@ -1,5 +1,5 @@
 #requires -Version 7.0
-param([string]$Tool=(Join-Path $PSScriptRoot '../artifacts/dotcheck-1.0.0-win-x64/dotcheck.exe'),[int]$Repetitions=7)
+param([string]$Tool=(Join-Path $PSScriptRoot '../artifacts/dotcheck-1.1.0-win-x64/dotcheck.exe'),[int]$Repetitions=7)
 $ErrorActionPreference='Stop';$Tool=[IO.Path]::GetFullPath($Tool)
 $sdkVersion = (& dotnet --version).Trim()
 if ($LASTEXITCODE) { throw 'Could not identify the selected SDK' }

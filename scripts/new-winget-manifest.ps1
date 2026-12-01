@@ -88,7 +88,7 @@ License: Apache-2.0
 LicenseUrl: $licenseUrl
 Copyright: Copyright (c) 2026 flyflippy
 ShortDescription: Bounded .NET build/test diagnostics and TRX report inspection.
-Description: Self-contained .NET 10 CLI for Windows x64. Building or testing projects requires an appropriate .NET SDK.
+Description: Self-contained .NET CLI for Windows x64. Building or testing projects requires an appropriate .NET SDK.
 Moniker: dotcheck
 Tags:
   - dotnet
