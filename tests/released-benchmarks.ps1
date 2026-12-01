@@ -1,7 +1,7 @@
 #requires -Version 7.0
 [CmdletBinding()]
 param(
-    [ValidateRange(3, 31)][int]$Repetitions = 15,
+    [ValidateRange(3, 31)][int]$Repetitions = 21,
     [switch]$IncludeTokenInputs
 )
 $ErrorActionPreference = 'Stop'
@@ -46,16 +46,25 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Simulator build failed' }
     $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1 -Property Name,NumberOfCores,NumberOfLogicalProcessors
     $ram = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
+    Add-Type -AssemblyName System.Windows.Forms
+    $powerLine = [Windows.Forms.SystemInformation]::PowerStatus.PowerLineStatus.ToString()
+    $power = & powercfg /getactivescheme
+    if ($LASTEXITCODE -ne 0 -or $power -notmatch '[a-f0-9-]{36}') { throw 'Cannot identify active power scheme' }
+    $powerScheme = $Matches[0]
+    $runtimes = @(& dotnet --list-runtimes)
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot identify installed runtimes' }
+    $runtimes = @($runtimes | ForEach-Object { ($_ -split ' \[')[0] })
+    $load = @((Get-CimInstance Win32_Processor).LoadPercentage)
     $metadata = @{
-        protocolVersion=1; utc=[datetime]::UtcNow.ToString('o'); benchmarkRevision=$revision
+        protocolVersion=2; utc=[datetime]::UtcNow.ToString('o'); benchmarkRevision=$revision
         os=[Environment]::OSVersion.VersionString; architecture='X64'; cpu=$cpu; ramBytes=$ram
         sdk=$sdk; powershell=$PSVersionTable.PSVersion.ToString(); repetitions=$Repetitions
         candidateIdentity=$identity; packages=@(foreach ($p in $packages) { @{ version=$p.version; url=$p.url; zipSha256=$p.sha256; exeSha256=$p.exeSha256 } })
-        note='Record power mode, AC/battery, storage, background load and runtime versions in the accompanying private run notes.'
+        powerScheme=$powerScheme; powerLine=$powerLine; cpuLoadBeforePercent=$load; runtimes=$runtimes
     }
     $metadata | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $root 'environment.json') -Encoding utf8
     $output = Join-Path $root 'results.json'
-    & (Join-Path $PSScriptRoot 'review-benchmarks.ps1') -ReferenceTool $reference -CandidateTool $candidate -Repetitions $Repetitions -AgentScenarios -IncludeTokenInputs:$IncludeTokenInputs -FixtureRoot (Join-Path $root 'fixtures') -OutputFile $output
+    & (Join-Path $PSScriptRoot 'review-benchmarks.ps1') -ReferenceTool $reference -CandidateTool $candidate -Repetitions $Repetitions -AgentScenarios -SavedScenarios -IncludeTokenInputs:$IncludeTokenInputs -FixtureRoot (Join-Path $root 'fixtures') -OutputFile $output
     if (!(Test-Path -LiteralPath $output)) { throw 'No benchmark result produced' }
     Write-Output "Private evidence: $root"
 } finally { Pop-Location }

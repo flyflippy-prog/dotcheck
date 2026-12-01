@@ -6,12 +6,14 @@ param(
     [ValidateRange(3, 31)][int]$Repetitions = 7,
     [switch]$AgentScenarios,
     [switch]$IncludeTokenInputs,
+    [switch]$SavedScenarios,
     [string]$FixtureRoot,
     [string]$OutputFile = (Join-Path $PSScriptRoot '../evidence/code-review-benchmarks.json')
 )
 $ErrorActionPreference = 'Stop'
 if ($Repetitions % 2 -eq 0) { throw 'Use an odd repetition count for the median' }
 if ($IncludeTokenInputs -and !$AgentScenarios) { throw 'Token inputs require -AgentScenarios' }
+if ($SavedScenarios -and !$AgentScenarios) { throw 'Saved scenarios require -AgentScenarios' }
 $ReferenceTool = (Resolve-Path -LiteralPath $ReferenceTool).Path
 $CandidateTool = (Resolve-Path -LiteralPath $CandidateTool).Path
 if (Test-Path -LiteralPath $OutputFile) { throw 'Choose a new output file; measurements are preserved' }
@@ -34,33 +36,17 @@ foreach ($i in 1..1000) {
 }
 [IO.File]::WriteAllText($journal, $builder.ToString())
 
-function Sample([string]$Tool, [string[]]$Arguments) {
-    $process = [Diagnostics.Process]::new()
-    $process.StartInfo = [Diagnostics.ProcessStartInfo]::new($Tool)
-    $process.StartInfo.UseShellExecute = $false
-    $process.StartInfo.RedirectStandardOutput = $true
-    $process.StartInfo.RedirectStandardError = $true
-    $process.StartInfo.WorkingDirectory = $root
-    foreach ($argument in $Arguments) { $process.StartInfo.ArgumentList.Add($argument) }
-    try {
-        $timer = [Diagnostics.Stopwatch]::StartNew()
-        [void]$process.Start()
-        $stdout = $process.StandardOutput.ReadToEndAsync()
-        $stderr = $process.StandardError.ReadToEndAsync()
-        $peak = 0L
-        while (-not $process.WaitForExit(2)) {
-            try { $process.Refresh(); $peak = [math]::Max($peak, $process.PeakWorkingSet64) } catch { }
-            if ($timer.ElapsedMilliseconds -gt 15000) { $process.Kill($true); throw 'Benchmark timeout' }
-        }
-        $timer.Stop()
-        $text = $stdout.GetAwaiter().GetResult()
-        $null = $stderr.GetAwaiter().GetResult()
-        if ($process.ExitCode -ne 0) { throw "Workload failed (exit=$($process.ExitCode))" }
-        $null = $text | ConvertFrom-Json
-        return @{ milliseconds=$timer.Elapsed.TotalMilliseconds; peakRootBytes=$(if ($peak -gt 0) { $peak }) }
-    } finally { $process.Dispose() }
-}
+. (Join-Path $PSScriptRoot 'benchmark-process.ps1')
 
+function Sample([string]$Tool, [hashtable]$Workload, [int]$Repetition, [int]$Position) {
+    $run = Measure-Command $Tool $Workload.arguments $root 15000 -SampleMemory
+    if ($run.exit -ne 0 -or $run.terminated) { throw "Workload $($Workload.name) failed (exit=$($run.exit))" }
+    $value = $run.stdout | ConvertFrom-Json
+    if ($Workload.name -eq 'reader10000' -and ($value.total -ne 10000 -or $value.passed -ne 10000)) { throw 'Incorrect reader counts' }
+    if ($Workload.name -eq 'journal1000' -and ($value.outcome -ne 'passed' -or $value.exit -ne 0)) { throw 'Incorrect journal result' }
+    return @{ milliseconds=$run.elapsedMs; peakRootBytes=$run.peakRootBytes; repetition=$Repetition; orderPosition=$Position
+        stdoutBytes=$run.stdoutBytes; stderrBytes=$run.stderrBytes }
+}
 $results = [Collections.Generic.List[object]]::new()
 foreach ($workload in @(
     @{ name='startup'; arguments=@('-Help','-Json') },
@@ -68,20 +54,22 @@ foreach ($workload in @(
     @{ name='journal1000'; arguments=@('-LastRun','-JournalPath',$journal,'-Json') }
 )) {
     $samples = @{ reference=[Collections.Generic.List[object]]::new(); candidate=[Collections.Generic.List[object]]::new() }
-    $null = Sample $ReferenceTool $workload.arguments
-    $null = Sample $CandidateTool $workload.arguments
+    $null = Sample $ReferenceTool $workload 0 1
+    $null = Sample $CandidateTool $workload 0 2
     foreach ($i in 1..$Repetitions) {
         # Alternate order to reduce systematic ordering bias.
         $order = if ($i % 2) { @('reference','candidate') } else { @('candidate','reference') }
+        $position = 0
         foreach ($variant in $order) {
+            $position++
             $tool = if ($variant -eq 'reference') { $ReferenceTool } else { $CandidateTool }
-            $samples[$variant].Add((Sample $tool $workload.arguments))
+            $samples[$variant].Add((Sample $tool $workload $i $position))
         }
     }
     foreach ($variant in @('reference','candidate')) {
         $times = @($samples[$variant].milliseconds | Sort-Object)
         $memory = @($samples[$variant].peakRootBytes | Where-Object { $null -ne $_ } | Sort-Object)
-        $medianMemory = if ($memory.Count -gt 0) { $memory[[int][math]::Floor($memory.Count/2)] }
+        $medianMemory = if ($memory.Count -gt 0) { ($memory[[int][math]::Floor(($memory.Count-1)/2)] + $memory[[int][math]::Floor($memory.Count/2)])/2 }
         $results.Add(@{ workload=$workload.name; variant=$variant; samples=$samples[$variant].ToArray(); medianMs=$times[[int][math]::Floor($Repetitions/2)]; p95Ms=$times[[int][math]::Ceiling(.95*$Repetitions)-1]; medianPeakRootBytes=$medianMemory; livePeakSamples=$memory.Count })
     }
 }
@@ -94,6 +82,9 @@ $payload = @{
 }
 if ($AgentScenarios) {
     $payload.agent = & (Join-Path $PSScriptRoot 'agent-benchmark.ps1') -Tool $CandidateTool -Root $root -Repetitions $Repetitions -IncludeTokenInputs:$IncludeTokenInputs
+}
+if ($SavedScenarios) {
+    $payload.saved = @(& (Join-Path $PSScriptRoot 'benchmark-saved.ps1') -Reference $ReferenceTool -Candidate $CandidateTool -Root $root -Repetitions $Repetitions -IncludeTokenInputs:$IncludeTokenInputs)
 }
 $outputPath = [IO.Path]::GetFullPath($OutputFile)
 [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($outputPath))
