@@ -63,7 +63,10 @@ try{
         $saved = & $Tool -RunId $initial.runId -JournalPath $journal -Json | ConvertFrom-Json
         Assert ($LASTEXITCODE -eq $case.exit -and $saved.recordedExit -eq $case.exit -and $saved.nativeExit -eq $case.native -and
             $saved.outcome -eq $case.outcome -and $saved.fact) "saved JSON $($case.name)"
-        $text = & $Tool @arguments
+        $compactText = & $Tool @arguments
+        Assert ($LASTEXITCODE -eq $case.exit -and @($compactText).Count -eq 1 -and
+            $compactText -match "^(FAIL|INVALID) $($case.outcome) exit=$($case.exit)( |$)") "compact text $($case.name)"
+        $text = & $Tool @arguments -Full
         Assert ($LASTEXITCODE -eq $case.exit -and $text[0] -match "outcome=$($case.outcome).*runId=" -and
             $text[1] -match '^fact=' -and ($case.exit -eq $case.native -or $text[0] -match "nativeExit=$($case.native)")) "first text $($case.name)"
     }

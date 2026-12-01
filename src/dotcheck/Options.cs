@@ -10,7 +10,7 @@ internal sealed class CliError(string code, object? diagnostic = null) : Excepti
 internal sealed class Options
 {
     readonly Dictionary<string, List<string>> values = new(StringComparer.OrdinalIgnoreCase);
-    static readonly HashSet<string> switches = new("Json Recurse FailOnSkipped Help Version Install Uninstall Build Run Clean NoRestore NoBuild LastRun CheckReuse".Split(' '), StringComparer.OrdinalIgnoreCase);
+    static readonly HashSet<string> switches = new("Json Compact Full Recurse FailOnSkipped Help Version Install Uninstall Build Run Clean NoRestore NoBuild LastRun CheckReuse".Split(' '), StringComparer.OrdinalIgnoreCase);
     static readonly HashSet<string> names = new("Path Mode Test Top MaxChars StackLines Project Configuration Framework Filter Runner DotnetArgs TimeoutSeconds ResultsDirectory LogPath JournalPath RunId HeartbeatSeconds Reason LockRoot MaxWarningDiagnostics KeepReports MaxLogMiB NotBefore MaxFiles MaxFileMiB MaxOutputBytes".Split(' ').Concat(switches), StringComparer.OrdinalIgnoreCase);
     public string Get(string key, string fallback = "") => values.TryGetValue(key, out var v) ? v.Last() : fallback;
     public bool Has(string key) => values.ContainsKey(key);
@@ -51,6 +51,8 @@ internal sealed class Options
     public long MaxFileBytes => (long)Number("MaxFileMiB", 128, 1, 1024) * 1048576;
     public long MaxLogBytes => (long)Number("MaxLogMiB", 64, 1, 1024) * 1048576;
     public string Mode => Get("Mode", "Summary");
+    public bool CompactRunOutput => Flag("Run") && Mode.Equals("Summary", StringComparison.OrdinalIgnoreCase) &&
+        (Flag("Json") ? Flag("Compact") : !Flag("Full"));
     public DateTimeOffset? NotBefore => Has("NotBefore") ? ParseDate(Get("NotBefore")) : null;
     public static DateTimeOffset ParseDate(string s) => DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out var d) || DateTimeOffset.TryParse(s, CultureInfo.CurrentCulture, DateTimeStyles.AllowWhiteSpaces, out d) ? d : throw new CliError("invalid_arguments");
     public Options Copy(string? mode = null, string[]? paths = null, DateTimeOffset? notBefore = null)
@@ -170,6 +172,16 @@ internal sealed class Options
         if (new[] { "Build", "Run", "Clean", "Install", "Uninstall", "LastRun" }.Count(Flag) + (Get("RunId") != "" ? 1 : 0) > 1)
         {
             throw new CliError("invalid_arguments", new Dictionary<string, object?> { ["message"] = "Choose only one action: Install, Uninstall, Build, Run, Clean, LastRun or RunId." });
+        }
+
+        if (Flag("Compact") && (!Flag("Json") || !Flag("Run") || Flag("Help") ||
+            !Mode.Equals("Summary", StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new CliError("invalid_arguments");
+        }
+        if (Flag("Full") && (!Flag("Run") || Flag("Json") || Flag("Help")))
+        {
+            throw new CliError("invalid_arguments");
         }
 
         if (Flag("Help"))

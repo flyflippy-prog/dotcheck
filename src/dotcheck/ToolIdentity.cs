@@ -19,6 +19,6 @@ internal static class ToolIdentity
         ["buildId"] = BuildId == "" ? null : BuildId,
         ["runtimeId"] = RuntimeId,
         ["buildMode"] = BuildMode,
-        ["capabilities"] = new[] { "trxCounterDifferences", "journalReplay", "maxOutputBytes", "runProvenance", "checkReuse" }
+        ["capabilities"] = new[] { "trxCounterDifferences", "journalReplay", "maxOutputBytes", "runProvenance", "checkReuse", "compactRun" }
     };
 }

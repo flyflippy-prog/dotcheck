@@ -16,6 +16,87 @@ void Invalid(string code, Action action, string name)
     catch (CliError e) { Check(e.Message == code, name); }
 }
 Options Opt(params string[] a) { var o = Options.Parse(a); o.Validate(); return o; }
+Check(Opt("-Run", "-Json", "-Compact").Flag("Compact"), "compact run opt-in");
+Check(Opt("-Run").CompactRunOutput && !Opt("-Run", "-Full").CompactRunOutput &&
+    !Opt("-Run", "-Json").CompactRunOutput && !Opt("-Run", "-Mode", "Errors").CompactRunOutput,
+    "compact text default and detailed output selection");
+Invalid("invalid_arguments", () => Opt("-Run", "-Json", "-Full"), "full switch selects text");
+Invalid("invalid_arguments", () => Opt("-Run", "-Compact"), "compact requires JSON");
+Invalid("invalid_arguments", () => Opt("-Run", "-Json", "-Compact", "-Mode", "Failed"), "compact requires summary");
+var compactSource = new Dictionary<string, object?>
+{
+    ["phase"] = "TEST",
+    ["status"] = "fail",
+    ["outcome"] = "build_failed",
+    ["exit"] = 1,
+    ["items"] = new List<Dictionary<string, object?>> { new()
+    {
+        ["code"] = "CS1525", ["location"] = @"C:\synthetic\Test.cs(5,2)", ["message"] = "invalid expression"
+    } },
+    ["journalRecorded"] = true,
+    ["runId"] = "synthetic-run",
+    ["errorDiagnostics"] = 1,
+    ["provenance"] = "synthetic"
+};
+var compactResult = Output.CompactRun(compactSource);
+Check(Equals(compactResult["exit"], 1) && Equals(compactResult["code"], "CS1525") &&
+    Equals(compactResult["location"], "Test.cs(5,2)") && Equals(compactResult["runId"], "synthetic-run") &&
+    !compactResult.ContainsKey("provenance") && compactSource.ContainsKey("provenance"), "compact compiler evidence and projection isolation");
+Check(Output.CompactText(compactResult).StartsWith("FAIL build_failed exit=1 ", StringComparison.Ordinal) &&
+    Output.CompactText(compactResult).Contains("code=CS1525 location=Test.cs(5,2)", StringComparison.Ordinal),
+    "compact text renders the same diagnostic");
+var compactSuccess = new Dictionary<string, object?> { ["outcome"] = "passed", ["warningDiagnostics"] = 1 };
+Check(Equals(Output.CompactRun(compactSuccess)["warningDiagnostics"], 1), "compact success retains warnings");
+compactSuccess["warningDiagnostics"] = 0;
+Check(!Output.CompactRun(compactSuccess).ContainsKey("warningDiagnostics"), "compact success omits zero warnings");
+foreach (string outcome in new[] { "skipped_disallowed", "timeout", "report_invalid" })
+{
+    var failure = new Dictionary<string, object?>
+    {
+        ["outcome"] = outcome,
+        ["journalRecorded"] = true,
+        ["runId"] = "synthetic-run"
+    };
+    Check(Equals(Output.CompactRun(failure)["runId"], "synthetic-run"), $"compact replay ID for {outcome}");
+    failure["journalRecorded"] = false;
+    Check(!Output.CompactRun(failure).ContainsKey("runId"), $"compact skips unsaved ID for {outcome}");
+}
+((List<Dictionary<string, object?>>)compactSource["items"]!)[0]["message"] = new string('界', 1200);
+foreach (var (options, json) in new[]
+{
+    (Opt("-Run", "-MaxOutputBytes", "1024"), false),
+    (Opt("-Run", "-Json", "-Compact", "-MaxOutputBytes", "1024"), true)
+})
+{
+    using var captured = new StringWriter();
+    var stdout = Console.Out;
+    try
+    {
+        Console.SetOut(captured);
+        Output.Emit(compactSource, options);
+    }
+    finally
+    {
+        Console.SetOut(stdout);
+    }
+    string response = captured.ToString();
+    Check(System.Text.Encoding.UTF8.GetByteCount(response) <= 1024, "compact compiler UTF-8 output limit");
+    if (json)
+    {
+        using var document = JsonDocument.Parse(response);
+        var fields = document.RootElement;
+        Check(fields.GetProperty("outputTruncated").GetBoolean() && fields.GetProperty("exit").GetInt32() == 1 &&
+            fields.GetProperty("code").GetString() == "CS1525" && fields.GetProperty("location").GetString() == "Test.cs(5,2)" &&
+            !fields.TryGetProperty("message", out _), "capped compact JSON retains compiler code and location");
+    }
+    else
+    {
+        Check(response.Contains("exit=1", StringComparison.Ordinal) &&
+            response.Contains("outputTruncated=True", StringComparison.Ordinal) &&
+            response.Contains("code=CS1525 location=Test.cs(5,2)", StringComparison.Ordinal) &&
+            !response.Contains("message=", StringComparison.Ordinal), "capped compact text retains compiler code and location");
+    }
+}
 ReportResult Read(string file, params string[] extra) => new ReportReader(Opt(new[] { "-Path", Path.Combine(fixture, file) }.Concat(extra).ToArray())).Read();
 foreach (var (file, exit) in new[] { ("passed.trx", 0), ("failed.trx", 1), ("skipped.trx", 0), ("aborted.trx", 1), ("mismatch.trx", 2), ("hierarchy.trx", 2), ("xxe.trx", 2), ("empty.trx", 2) })
 {

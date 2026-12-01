@@ -18,12 +18,22 @@ preserved except for the deliberate fixes below. JSON uses stdout; heartbeats
 report elapsed time on stderr. Diagnostic selection does not change the result.
 Optional raw logs may contain secrets.
 
+On builds advertising the `compactRun` capability and `-Full` in help,
+`-Run` in Summary mode emits compact text by default. Use `-Full` for the
+previous detailed text. `-Json` emits the full JSON contract and adding
+`-Compact` selects the same outcome-specific summary fields as compact text.
+Other modes keep their detailed output. Journal inspection can retrieve more
+evidence from the same journal. Failure summaries include a run ID when the
+journal record was saved. Successful summaries include nonzero warning counts.
+
 Stdout is UTF-8. When `-MaxOutputBytes` would be exceeded, text or JSON is
 re-rendered with the verdict, reason and run ID when available. `hiddenRecords`
 counts omitted listing rows, report paths, error entries, captured diagnostic
 lines and help lines, including rows already omitted by `Top`. Counts can include
 parallel representations of the same evidence. The final newline counts toward
 the limit. The limit affects stdout only and preserves the exit code.
+For compact compiler diagnostics, the code and location are considered before
+the longer message.
 
 Reader exits are 0/1/2 for healthy/failure/invalid. Missing or invalid reports,
 aborted runs, and run-level errors cannot establish success. Timeout,
@@ -121,6 +131,8 @@ value as a separate token. Unknown names and invalid modes return exit 2.
 | MaxOutputBytes (1.1.0+) | no cap by default; 1024..2147483647 UTF-8 stdout bytes including newline |
 | StackLines | 0; 0..20, Detail only |
 | Json, Recurse, FailOnSkipped | false |
+| Compact | false; requires Run, Json and Summary where capability compactRun is available |
+| Full | false; use with Run text to show detailed output |
 | Help (h, ?) | false |
 | Version (1.1.0+) | `--version` or `-Version`, optionally with `-Json` and `-MaxOutputBytes` |
 | Install, Uninstall, Build, Run, Clean, LastRun | false |

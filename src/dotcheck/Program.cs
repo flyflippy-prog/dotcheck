@@ -23,6 +23,8 @@ try
             ["help"] = new[] {
         $"dotcheck {ToolIdentity.Version} (Windows x64); no PowerShell runtime dependency.",
         "dotcheck --version [-Json]; -MaxOutputBytes <UTF-8 bytes> (minimum 1024).",
+        "-Run uses compact Summary text by default; -Full restores detailed text.",
+        "-Run -Json -Compact selects concise JSON summary diagnostics.",
         "dotcheck -Path <file.trx|directory> [-Recurse] [-NotBefore <ISO-date>] [-FailOnSkipped]",
         "dotcheck -Build|-Run -Project <project> [-Configuration Debug] [-Framework <TFM>] [-Filter <expression>]",
         "-Mode Summary|Failed|Skipped|Slow|Detail|RunErrors|Errors|Warnings; Detail requires -Test <literal>.",

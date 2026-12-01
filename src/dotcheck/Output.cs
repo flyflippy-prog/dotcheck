@@ -79,6 +79,12 @@ internal static partial class Output
     private static partial Regex Whitespace();
     public static void Emit(Dictionary<string, object?> p, Options o)
     {
+        var full = p;
+        bool compactRun = o.CompactRunOutput && p.ContainsKey("phase") && p.ContainsKey("outcome");
+        if (compactRun)
+        {
+            p = CompactRun(p);
+        }
         bool json = o.Flag("Json");
         string Render(Dictionary<string, object?> result)
         {
@@ -86,6 +92,9 @@ internal static partial class Output
             {
                 return Json(result) + Environment.NewLine;
             }
+
+            if (compactRun && !result.ContainsKey("outputTruncated"))
+                return CompactText(result) + Environment.NewLine;
 
             using var writer = new StringWriter();
             Text(result, o, writer.WriteLine);
@@ -105,7 +114,7 @@ internal static partial class Output
                 ["status"] = p.GetValueOrDefault("status") ?? "pass",
                 ["reason"] = Safe(reason?.ToString() ?? "output_limit", 48),
                 ["outputTruncated"] = true,
-                ["hiddenRecords"] = CountRecords(p)
+                ["hiddenRecords"] = CountRecords(full)
             };
             foreach (string key in new[] { "runId", "exit", "nativeExit", "outcome", "error", "condition", "reportVerification" })
             {
@@ -126,7 +135,10 @@ internal static partial class Output
             }
 
             rendered = Render(compact);
-            foreach (string key in new[] { "fact", "nextCommand" })
+            var optionalKeys = compactRun
+                ? new[] { "code", "location", "fact", "message", "nextCommand" }
+                : new[] { "fact", "nextCommand" };
+            foreach (string key in optionalKeys)
             {
                 object? value = p.GetValueOrDefault(key);
                 if (key == "fact" && value == null && p.GetValueOrDefault("errors") is List<Dictionary<string, object?>> { Count: > 0 } rows)
@@ -151,6 +163,98 @@ internal static partial class Output
         Console.Write(rendered);
     }
 
+    internal static string CompactText(Dictionary<string, object?> result)
+    {
+        string status = result["status"]?.ToString()?.ToUpperInvariant() ?? "";
+        var parts = new List<string> { status, result["outcome"]?.ToString() ?? "" };
+        foreach (var (key, value) in result)
+        {
+            if (key is "status" or "outcome" || value is null)
+                continue;
+            string formatted = value switch
+            {
+                string[] entries => string.Join(',', entries),
+                bool flag => flag ? "true" : "false",
+                _ => value.ToString() ?? ""
+            };
+            parts.Add($"{key}={formatted}");
+        }
+        return string.Join(' ', parts);
+    }
+
+    internal static Dictionary<string, object?> CompactRun(Dictionary<string, object?> full)
+    {
+        var result = new Dictionary<string, object?>();
+        void Copy(params string[] keys)
+        {
+            foreach (string key in keys)
+                if (full.TryGetValue(key, out var value))
+                    result[key] = value;
+        }
+
+        Copy("status", "outcome", "exit");
+        if (full.GetValueOrDefault("outcome") is not string outcome)
+            return full;
+        if (full.GetValueOrDefault("causes") is string[] { Length: > 1 })
+            Copy("causes");
+        if (outcome != "timeout" && full.GetValueOrDefault("processTreeCompleted") is false)
+            Copy("processTreeCompleted");
+        Copy("secondaryConditions");
+        if (outcome != "passed" && full.GetValueOrDefault("journalRecorded") is true)
+            Copy("runId");
+
+        switch (outcome)
+        {
+            case "passed":
+                Copy("total", "passed", "failed", "skipped", "other");
+                if (full.GetValueOrDefault("warningDiagnostics") is int warnings && warnings > 0)
+                    Copy("warningDiagnostics");
+                break;
+            case "skipped_disallowed":
+                Copy("skipped");
+                break;
+            case "timeout":
+                Copy("processTreeCompleted", "fact");
+                break;
+            case "report_invalid":
+                if (full.GetValueOrDefault("reportIssues") is List<Dictionary<string, object?>> { Count: > 0 } issues)
+                {
+                    var issue = issues[0];
+                    result["error"] = issue["error"];
+                    if (issue.GetValueOrDefault("counterDifferences") is List<Dictionary<string, object?>> { Count: > 0 } counters)
+                    {
+                        var counter = counters[0];
+                        result["counter"] = counter["counter"];
+                        result["summary"] = counter["summary"];
+                        result["rows"] = counter["rows"];
+                    }
+                }
+                else
+                {
+                    Copy("fact");
+                }
+                break;
+            default:
+                Copy("failed", "warningDiagnostics", "maxWarningDiagnostics", "errorDiagnostics", "condition");
+                if (full.GetValueOrDefault("items") is List<Dictionary<string, object?>> { Count: > 0 } items &&
+                    (outcome is "build_failed" or "diagnostics_exceeded") && items[0].ContainsKey("code"))
+                {
+                    var item = items[0];
+                    result["code"] = item["code"];
+                    if (item.GetValueOrDefault("location") is string location)
+                        result["location"] = location[(Math.Max(location.LastIndexOf('/'), location.LastIndexOf('\\')) + 1)..];
+                    if (outcome == "build_failed")
+                        result["message"] = item["message"];
+                }
+                else
+                {
+                    Copy("fact");
+                }
+                break;
+        }
+        return result;
+    }
+
     static long CountRecords(Dictionary<string, object?> p)
     {
         long Count(string key) => p.GetValueOrDefault(key) switch
@@ -170,9 +274,11 @@ internal static partial class Output
     {
         if (p.ContainsKey("outputTruncated"))
         {
-            write(p["status"]!.ToString()!.ToUpperInvariant() + " " + Fields(p, "reason", "runId", "exit", "nativeExit", "condition", "reportVerification", "outputTruncated", "hiddenRecords"));
+            write(p["status"]!.ToString()!.ToUpperInvariant() + " " + Fields(p, "reason", "runId", "exit", "nativeExit", "condition", "reportVerification", "outputTruncated", "hiddenRecords", "code", "location"));
             if (p.TryGetValue("fact", out var fact))
                 write($"fact={fact}");
+            if (p.TryGetValue("message", out var message))
+                write($"message={message}");
             if (p.TryGetValue("nextCommand", out var next))
                 write($"Read attempt: {next}");
             return;
