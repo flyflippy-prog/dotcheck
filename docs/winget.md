@@ -1,5 +1,11 @@
 # WinGet distribution
 
+The [initial v1.0.0 submission](https://github.com/microsoft/winget-pkgs/pull/458040)
+is pending. GitHub Releases are the public download channel. Do not advertise a
+catalog installation command until indexing by the exact ID is confirmed.
+The v1.1.0 GitHub release is independent of the pending submission; preserve the
+original v1.0.0 tag, archive, checksum and version-specific URLs.
+
 The WinGet manifest uses a ZIP containing the Windows x64 executable.
 The installation instructions select user scope. The ZIP includes documentation,
 LICENSE, NOTICE, and the Microsoft .NET license/third-party notices. It is self-contained, so the

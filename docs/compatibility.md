@@ -1,5 +1,9 @@
 # dotcheck compatibility contract
 
+This contract describes v1.1.0. Use the [v1.0.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.0.0/docs/compatibility.md)
+for older installations. New options and fields are not a promise of availability
+in earlier releases.
+
 The baseline is captured PowerShell 1.1.2 source, SHA-256
 `E0795C30A9E5F408911E20ABAEC2A1F9392D04640AD6B66E8C194AD4CD9AB7F1`.
 Reference hashes are in `reference/manifest.json`. Its README is historical;
@@ -73,7 +77,10 @@ includes untracked entries and does not account for ignored inputs.
 Readable TRX has a SHA-256 of the bytes parsed for that attempt. A valid TRX GUID
 is also retained when present. Replay adds `reportIdentityVerification` when
 fingerprints exist, with `matched`, `changed` or `unknown`. It keeps the
-health and exit semantics of `reportVerification`. `-CheckReuse` compares
+health and exit semantics of `reportVerification`. A matched fingerprint confirms
+identity of the parsed bytes, not test success or current source validity.
+The journal and referenced report files must remain accessible; a GUID alone
+is not sufficient for replay on another machine. `-CheckReuse` compares
 only recorded project and Git observations and marks `noBuild` and `noRestore`
 unknown because resolved dependencies, imported MSBuild inputs, generated files
 and build outputs are unverified. It never replaces explicit caller flags.
@@ -111,11 +118,11 @@ value as a separate token. Unknown names and invalid modes return exit 2.
 | Test | ''; case-insensitive literal substring; required with Detail; forbidden with Summary/RunErrors/Errors/Warnings |
 | Top | 5; 1..100 |
 | MaxChars | 350; 32..4096 |
-| MaxOutputBytes | no cap by default; 1024..2147483647 UTF-8 stdout bytes including newline |
+| MaxOutputBytes (1.1.0+) | no cap by default; 1024..2147483647 UTF-8 stdout bytes including newline |
 | StackLines | 0; 0..20, Detail only |
 | Json, Recurse, FailOnSkipped | false |
 | Help (h, ?) | false |
-| Version | `--version` or `-Version`, optionally with `-Json` and `-MaxOutputBytes` |
+| Version (1.1.0+) | `--version` or `-Version`, optionally with `-Json` and `-MaxOutputBytes` |
 | Install, Uninstall, Build, Run, Clean, LastRun | false |
 | Project | .; file or directory; Build/Run |
 | Configuration | Debug |
@@ -126,7 +133,7 @@ value as a separate token. Unknown names and invalid modes return exit 2.
 | TimeoutSeconds | 600; 1..86400 |
 | ResultsDirectory, LogPath, JournalPath | ''; relative to CWD; journal parent must exist |
 | RunId | ''; GUID or legacy ISO startedUtc |
-| CheckReuse | false; journal inspection only |
+| CheckReuse (1.1.0+) | false; journal inspection only |
 | HeartbeatSeconds | 0; 0..86400; Build/Run only |
 | Reason | ''; nonempty for journal execution; displayed text is bounded/redacted |
 | LockRoot | ''; nearest .git ancestor of the project, otherwise the project directory |
@@ -158,8 +165,8 @@ dotcheck does not replace the user's global.json. VSTest keeps quiet, -m:1,
 | Input errors | status=invalid, error; invalid_arguments may contain diagnostic with message/argument/value/minimum/maximum; user strings are not echoed |
 | Runner | phase, status, exit, nativeExit, seconds, outcome, runId, processTreeCompleted (null/false/true), warningDiagnostics; optional errorDiagnostics, condition, reportErrors, items, omitted, diagnostics, log, maxWarningDiagnostics |
 | Test runner | reports is an array of absolute paths; total/passed/failed/skipped/other |
-| Additive runner evidence | childExit (observed integer or null), nativeSeconds, fact, causes[], secondaryConditions[], reportIssues[] with optional counterDifferences[], journalRecorded, nextCommand, provenance, reportIdentities[] |
-| Version | toolVersion, buildId (string or null), runtimeId, buildMode, capabilities[] |
+| Additive runner evidence (1.1.0+) | childExit (observed integer or null), nativeSeconds, fact, causes[], secondaryConditions[], reportIssues[] with optional counterDifferences[], journalRecorded, nextCommand, provenance, reportIdentities[] |
+| Version (1.1.0+) | toolVersion, buildId (string or null), runtimeId, buildMode, capabilities[] |
 | Journal inspection | runId, startedUtc, status, outcome, reportVerification, exit; recordedExit for finished runs; metadata, reports[], optional inspection/recordedDiagnostics/diagnosticsAvailable/logAvailable/startEventMissing |
 | Cleanup | deleted, skipped; exit 1 if files were skipped |
 | Setup | status installed/uninstalled, path, changed, restartShell |
@@ -172,7 +179,7 @@ retain their original meanings. New journal entries use schemaVersion=1,
 the artifact's toolVersion, and GUID runId. Legacy timestamps remain supported. Unicode
 JSON escaping may differ textually; compare JSON values and types.
 
-The first applicable row determines the outcome. The result retains all supported
+In v1.1.0 the first applicable row determines the outcome. The result retains all supported
 causes in priority order, including policy failures alongside native or report
 failures.
 

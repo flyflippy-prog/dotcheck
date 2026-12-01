@@ -1,5 +1,8 @@
 # Using dotcheck
 
+Examples target v1.1.0. For the previous release, see the
+[v1.0.0 usage guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.0.0/docs/usage.md).
+
 dotcheck turns .NET build/test output and TRX reports into a result you can act on.
 It is useful when you need a quick answer, a focused diagnostic, or a result that
 a script can process without parsing a console transcript.
@@ -99,10 +102,9 @@ timestamps; they do not prove that the current sources produced a report.
 Start with Summary or Failed, then request Detail only for the relevant test.
 `-Top` limits selected rows, `-MaxChars` bounds individual displayed text values,
 and `-StackLines` enables stack output in Detail mode. Use `-MaxOutputBytes 4096`
-for a total stdout limit measured in UTF-8 bytes, including the final newline.
+(v1.1.0+) for a total stdout limit measured in UTF-8 bytes, including the final newline; minimum 1024 bytes.
 When the full result exceeds the cap, dotcheck returns a compact response with
-the verdict, reason, run ID if available and `hiddenRecords`. JSON remains
-complete. The exit code stays the same and heartbeats stay on stderr.
+the verdict, reason, run ID if available and `hiddenRecords`. The compact JSON remains syntactically valid but may omit fields. The exit code stays the same and heartbeats stay on stderr.
 
 When tool output is included in model context, selecting fewer diagnostics can
 reduce token consumption and leave more room for code, requirements, and previous
@@ -170,6 +172,53 @@ Set policy explicitly. `-FailOnSkipped` makes skipped tests fail the check.
 warning. Warning counts deduplicate identical compiler diagnostic lines; they
 are not a substitute for the project's analyzer configuration.
 
+### Minimal GitHub Actions example (synthetic fixture only)
+
+This Windows job demonstrates report inspection, exit propagation and evidence
+retention without a project or SDK. The check is intentionally red because the
+public fixture contains a failing synthetic test. Adapt the preceding Run example
+for a real project with its SDK and checkout; do not upload private evidence by default.
+
+```yaml
+name: dotcheck synthetic report example
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: windows-2025
+    steps:
+      - name: Download and verify dotcheck v1.1.0
+        shell: pwsh
+        run: |
+          $zip = 'dotcheck-1.1.0-win-x64.zip'
+          Invoke-WebRequest -Uri 'https://github.com/flyflippy-prog/dotcheck/releases/download/v1.1.0/dotcheck-1.1.0-win-x64.zip' -OutFile $zip
+          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne '1c7966c09a6f8e6cd0d43d9bb030f84a586e1e7bff6f8552634eeb1759a08655') { throw 'ZIP checksum mismatch' }
+          Expand-Archive -LiteralPath $zip -DestinationPath .
+          New-Item -ItemType Directory -Path synthetic-evidence | Out-Null
+          Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/flyflippy-prog/dotcheck/v1.0.0/tests/fixtures/failed.trx' -OutFile synthetic-evidence/failed.trx
+      - name: Inspect synthetic failure
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $output = & .\dotcheck-1.1.0-win-x64\dotcheck.exe -Path .\synthetic-evidence\failed.trx -Mode Failed -Json
+          $checkExit = $LASTEXITCODE
+          $output | Set-Content -LiteralPath synthetic-evidence/result.json -Encoding utf8
+          exit $checkExit
+      - name: Retain synthetic evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: synthetic-dotcheck-evidence
+          path: synthetic-evidence/
+          if-no-files-found: warn
+          retention-days: 7
+```
+
+The pinned archive digest is specific to v1.1.0. Real TRX, journals and native
+logs may contain sensitive data. Limit access and retention, and review artifacts
+before publication. `if: always()` does not override those confidentiality rules.
+
 ## Save and revisit a run
 
 Create the journal's parent directory first. A journaled Build/Run requires a
@@ -188,11 +237,13 @@ you need a stable reference. Available TRX reports are rechecked, and recorded
 failures remain failures. A recorded build success is historical evidence; it
 does not verify changes made since then.
 
-On failure the first response includes the outcome and a diagnostic fact. For
+In v1.1.0, a failed run includes the outcome and a diagnostic fact when available. For
 example `diagnostics_exceeded` identifies the observed warning count and threshold,
 while `skipped_disallowed` identifies a policy rejection. An invalid counter
 conflict identifies the TRX and lists differences like `notExecuted summary=0
-rows=1`. A `nextCommand` in text or JSON points to the exact saved attempt.
+rows=1`. A `nextCommand` in text or JSON, when present, points to the exact saved attempt.
+To transfer investigation to another agent, provide the journal and access to
+TRX at their recorded paths. A GUID alone cannot retrieve remote evidence.
 
 New journals retain bounded warning and error rows regardless of the initial
 display mode. Older journals show the diagnostics they originally retained.
@@ -206,7 +257,7 @@ dotcheck -LastRun -JournalPath .\private-results\runs.jsonl -CheckReuse -Json
 An unavailable diagnostic list does not mean there were no warnings. Journals are
 not a replacement for the original reports or raw logs.
 
-New entries include requested launch parameters, bounded observations of the SDK
+v1.1.0 entries include requested launch parameters, bounded observations of the SDK
 and Git state, and hashes of readable report bytes. If a fixed filename was
 overwritten, `reportIdentityVerification=changed` indicates that inspection saw
 different content. `-CheckReuse` compares the recorded project hash, Git HEAD and

@@ -2,25 +2,31 @@
 
 ## ZIP distribution
 
-Download the Windows x64 ZIP and its `.sha256` file from
-[GitHub Releases](https://github.com/flyflippy-prog/dotcheck/releases).
-Compare the ZIP's SHA-256 with the published checksum before extraction:
+Download the [Windows x64 ZIP](https://github.com/flyflippy-prog/dotcheck/releases/download/v1.1.0/dotcheck-1.1.0-win-x64.zip) and [SHA-256 file](https://github.com/flyflippy-prog/dotcheck/releases/download/v1.1.0/dotcheck-1.1.0-win-x64.zip.sha256) for v1.1.0 into a new directory. In that directory:
 
 ```powershell
-Get-FileHash .\dotcheck-1.0.0-win-x64.zip -Algorithm SHA256
+$zip = '.\dotcheck-1.1.0-win-x64.zip'
+$expected = ((Get-Content -LiteralPath "$zip.sha256" -Raw).Trim() -split '\s+')[0]
+if ($expected -notmatch '^[0-9a-fA-F]{64}$' -or (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw 'ZIP checksum mismatch' }
+if (Test-Path '.\dotcheck-1.1.0-win-x64') { throw 'Choose a new extraction directory' }
+Expand-Archive -LiteralPath $zip -DestinationPath .
+$dc = (Resolve-Path '.\dotcheck-1.1.0-win-x64\dotcheck.exe').Path
+& $dc --version -Json
 ```
 
-Extract the complete archive into a versioned directory, such as
-`C:\tools\dotcheck\1.0.0`. Keep LICENSE, NOTICE, both DOTNET license/notice files,
-and the documentation with the executable. The executable is self-contained;
-PowerShell and a separately installed .NET runtime are unnecessary. Build/Run
-still require an appropriate .NET SDK.
+The managed ZIP includes the .NET 11 runtime. Report and journal inspection need
+neither a separate runtime nor PowerShell; PowerShell is the shell used in these
+examples. Build/Run use your project's SDK. PATH registration is optional.
+
+Keep LICENSE, NOTICE, both DOTNET license/notice files, and the documentation
+with the executable. Extract each version into a separate directory. For v1.0.0,
+see the [original installation guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.0.0/docs/installation.md).
 
 Run the executable by its full path, or register the directory for the current user:
 
 ```powershell
-& 'C:\tools\dotcheck\1.0.0\dotcheck.exe' -Help
-& 'C:\tools\dotcheck\1.0.0\dotcheck.exe' -Install
+& 'C:\tools\dotcheck\dotcheck-1.1.0-win-x64\dotcheck.exe' -Help
+& 'C:\tools\dotcheck\dotcheck-1.1.0-win-x64\dotcheck.exe' -Install
 ```
 
 `-Install` registers the current executable's directory in User PATH and records
@@ -33,18 +39,32 @@ it. Check command resolution before use:
 
 ```powershell
 Get-Command dotcheck -All
-dotcheck -Help
+dotcheck --version -Json
 ```
 
 Aliases, functions, and older commands can take precedence. Use the explicit
 executable path when resolution is uncertain.
+
+## Manual upgrade
+
+Download and verify the new release into a separate directory. Stop active runs;
+use the previously registered executable's `-Uninstall` to remove owned
+registration, then register the new executable with `-Install` if needed. Open a
+new shell and confirm the resolved command and version. Keep the previous ZIP
+and directory for rollback. Never mix manual registration with a package manager.
+
+## WinGet status
+
+The initial v1.0.0 [WinGet submission](https://github.com/microsoft/winget-pkgs/pull/458040)
+is pending. Use the ZIP until the exact package ID `flyflippy.dotcheck` is indexed.
+Local manifest validation and installation tests do not establish catalog availability.
 
 ## Manual removal and rollback
 
 For a manually registered copy:
 
 ```powershell
-& 'C:\tools\dotcheck\1.0.0\dotcheck.exe' -Uninstall
+& 'C:\tools\dotcheck\dotcheck-1.1.0-win-x64\dotcheck.exe' -Uninstall
 ```
 
 This removes owned registration, not files. Stop active runs before removing the
