@@ -7,6 +7,16 @@ derive their version from the build. Journal schemaVersion is independent of the
 application version. Update CHANGELOG.md and
 `.github/release-notes.md` for the release.
 
+Write the changelog for readers comparing versions. Group user-facing changes
+under Added, Fixed, Changed or compatibility headings as appropriate. Record
+the publication date when known and keep historical entries.
+
+Write GitHub release notes for users choosing whether to upgrade. Lead with the
+user-visible outcome. Include a working example, any changes users must make
+to integrations, the distribution asset and checksum, and the platforms and
+runner combinations verified. Link to documentation at the release tag so
+instructions stay aligned with the downloaded executable.
+
 Use a clean source revision and a new package directory:
 
 ```powershell
