@@ -1,20 +1,45 @@
 # Changelog
 
+This changelog records user-facing changes and compatibility notes for dotcheck.
+
 ## 1.1.0
 
-- Corrected Run outcomes for warning thresholds, skips rejected by policy, and
-  unexplained native failures with healthy reports. Native exit codes and strict
-  TRX validation remain in force.
-- Added bounded per-report counter mismatch details, first failure facts, and
-  PowerShell commands to inspect the same attempt by run ID.
-- Added `-MaxOutputBytes` for compact text or complete JSON within a UTF-8 byte budget.
-- Added `--version -Json`, tool build provenance, report fingerprints, and
-  `-CheckReuse` for comparing recorded inputs.
-- Updated the Windows x64 executable to .NET 11 and refreshed test dependencies.
+Start triage from the failed check's first response and revisit the same
+attempt from its journal.
+
+### Added
+
+- Failed journaled runs include a diagnostic fact and a PowerShell command to
+  read the saved attempt by `runId`.
+- `-MaxOutputBytes` limits UTF-8 stdout. A compact response preserves the verdict,
+  reason, run ID and count of hidden records when the cap is reached.
+- `--version -Json` identifies the executable and reports its capabilities.
+  New journals retain tool build identity, SDK and Git observations and TRX hashes.
+- `-CheckReuse` compares recorded project and Git observations. Reuse eligibility
+  remains `unknown` when resolved dependencies and build outputs are unverified.
+
+### Fixed
+
+- A warning threshold rejection reports `diagnostics_exceeded`, a skip policy
+  rejection reports `skipped_disallowed`, and an unexplained nonzero native exit
+  with healthy TRX reports `test_run_failed`.
+- TRX counter mismatches identify the report and show summary and result-row
+  counts for each affected counter.
+- Report ordering follows Windows locale collation for Unicode filenames.
+
+### Compatibility and distribution
+
+- Existing JSON field types, native exit precedence and journal schema 1 remain
+  supported. Integrations that branch on `outcome` should handle the corrected
+  outcomes listed above.
+- The Windows x64 ZIP includes the .NET 11 runtime. Build and Run use the
+  project's SDK. Filtered MTP with its TRX extension has a separate smoke gate.
+
+[Usage](docs/usage.md) · [Compatibility contract](docs/compatibility.md)
 
 ## 1.0.0 — 2026-10-21
 
-Initial release.
+First public release of dotcheck for automated Windows x64 build and test checks.
 
 ### Features
 
@@ -24,12 +49,14 @@ Initial release.
 - TRX validation and inspection, legacy journal reading, and explicit report cleanup.
 - Apache-2.0 licensing with separate Microsoft .NET license materials.
 
-### Compatibility
+### Compatibility and distribution
 
-- Retains the PowerShell-style CLI and schemaVersion=1 journal format.
+- Retains the PowerShell-style CLI and introduces journal schema 1 with support
+  for legacy journal timestamps.
 - Rejects inconsistent reports and saved results, compiler errors reported with
   native exit 0, and attempts to override managed build options.
-- Bounds diagnostic retention and normalizes equivalent worktree lock paths.
+- Distributes a managed ZIP and companion SHA-256 file. Windows x64 managed and
+  Native AOT were covered by the verification suite. VSTest was the verified
+  runner for this release.
 
-See [the compatibility contract](docs/compatibility.md) and
-[development guide](docs/development.md) for verification commands.
+[Published release and checksums](https://github.com/flyflippy-prog/dotcheck/releases/tag/v1.0.0)
