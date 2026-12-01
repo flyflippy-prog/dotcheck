@@ -80,6 +80,14 @@ try {
                     if ($run.terminated -or $value.processTreeCompleted -ne $true -or $value.journalRecorded -ne $true) { throw "Wrapper evidence or process cleanup unconfirmed for $($case.name)" }
                     if ($compile -and ($value.errorDiagnostics -lt 1 -or $run.stdout -notmatch 'CS1525' -or $run.stdout -notmatch 'CompilerError.cs')) { throw 'Wrapper compiler diagnostic missing' }
                     if ($case.name -eq 'failing-stack' -and ($value.items[0].test -ne 'ExplicitlySelectedFailure' -or $value.items[0].message -notmatch 'Synthetic intentional native test failure')) { throw 'Wrapper assertion evidence missing' }
+                    if (($case.name -eq 'green' -or $warnings) -and ($value.nativeExit -ne 0 -or $value.total -ne 1 -or $value.passed -ne 1)) { throw 'Wrapper pass evidence missing' }
+                    if ($warnings -and ($value.warningDiagnostics -lt 1 -or @($value.items.code) -notcontains 'CS1030')) { throw 'Wrapper warning evidence missing' }
+                    if ($syntheticSkip -and ($value.nativeExit -ne 0 -or $value.total -ne 1 -or $value.skipped -ne 1)) { throw 'Wrapper skip evidence missing' }
+                    if ($conflict) {
+                        $difference = $value.reportIssues | Where-Object error -eq counter_result_mismatch |
+                            ForEach-Object counterDifferences | Where-Object counter -eq notExecuted
+                        if ($value.nativeExit -ne 0 -or !$difference -or $difference.summary -ne 0 -or $difference.rows -ne 1) { throw 'Wrapper counter evidence missing' }
+                    }
 
                     Add-Sample @{ scenario=$case.name; variant=$variant; bytes=$run.bytes; actions=1; repeatedTestRuns=0
                         totalMs=$run.elapsedMs
@@ -103,9 +111,6 @@ try {
                     if ($run.terminated -or $run.exit -ne 1 -or ($run.stdout + $run.stderr) -notmatch 'CompilerError\.cs.*error CS1525') { throw 'Baseline compiler diagnostic missing' }
                 } elseif ($case.name -eq 'failing-stack' -and $run.exit -eq 1 -and $run.stdout -match $pattern -and $run.stdout -match 'ExplicitlySelectedFailure') {
                     # The assertion diagnostic supplies the next action directly.
-                } elseif ($warnings -and $run.exit -eq 0 -and ($run.stdout + $run.stderr) -match 'warning CS1030' -and
-                    (Test-Path -LiteralPath $dir)) {
-                    # One known compiler diagnostic is sufficient for a threshold of zero.
                 } else {
                     $actions++
                     $reports = @(Get-ChildItem -LiteralPath $dir -Filter *.trx)
@@ -119,8 +124,9 @@ try {
                     $extraBytes = [Text.Encoding]::UTF8.GetByteCount($inspection)
                     if ($run.exit -ne 0 -or ($conflict -and [int]$counters.notExecuted -eq $skipped) -or
                         (!$conflict -and ([int]$counters.notExecuted -ne $skipped -or [int]$counters.passed -ne $passed)) -or
-                        ($case.name -eq 'skipped' -and $skipped -ne 1) -or ($case.name -eq 'green' -and $passed -ne 1) -or
-                        ($case.name -eq 'failing-stack') -or $warnings) {
+                        ($syntheticSkip -and ($skipped -ne 1 -or [int]$counters.total -ne 1)) -or
+                        (($case.name -eq 'green' -or $warnings) -and ($passed -ne 1 -or [int]$counters.total -ne 1)) -or
+                        ($case.name -eq 'failing-stack') -or ($warnings -and ($run.stdout + $run.stderr) -notmatch 'warning CS1030')) {
                         throw "Baseline did not establish expected diagnosis for $($case.name): $summary"
                     }
                 }

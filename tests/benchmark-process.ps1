@@ -102,6 +102,13 @@ function Invoke-BenchmarkWorker([string]$Script, [string[]]$Arguments) {
     }
 }
 
+function Assert-BenchmarkSha256([string]$Path, [string]$Expected) {
+    if ($Expected -notmatch '^[a-f0-9]{64}$' -or
+        (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -ne $Expected) {
+        throw 'Benchmark artifact SHA-256 mismatch'
+    }
+}
+
 function Measure-Command([string]$Exe, [string[]]$Arguments, [string]$WorkingDirectory, [int]$TimeoutMs, [switch]$SampleMemory) {
     $psi = [Diagnostics.ProcessStartInfo]::new($Exe)
     $psi.UseShellExecute = $false

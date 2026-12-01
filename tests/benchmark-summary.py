@@ -133,33 +133,48 @@ def position(rep, side, sides):
     return 1 if (side == sides[0]) == (rep % 2 == 1) else 2
 
 
-def version_comparisons(data, n):
+def version_index(data, n):
     groups = {(r["workload"], r["variant"]): r for r in data["results"]}
     sides = ("reference", "candidate")
     require(len(data["results"]) == 6 and groups.keys() == {(w, v) for w in WORKLOADS for v in sides},
             "Incomplete version comparison")
-    metrics = ("milliseconds", "peakRootBytes", "stdoutBytes", "stderrBytes")
+    index = {}
     for workload in WORKLOADS:
-        rows = {}
         for side in sides:
             group = groups[workload, side]["samples"]
             require(len(group) == n, "Incomplete version samples")
-            rows[side] = []
             for rep, source in enumerate(group, 1):
                 order = position(rep, side, sides)
                 require(integer(source["repetition"]) == rep and integer(source["orderPosition"]) == order,
                         "Unexpected version trial order")
                 peak = source["peakRootBytes"]
-                rows[side].append(dict(repetition=rep, orderPosition=order,
-                                       milliseconds=number(source["milliseconds"]),
-                                       peakRootBytes=integer(peak) if peak is not None else None,
-                                       stdoutBytes=integer(source["stdoutBytes"]),
-                                       stderrBytes=integer(source["stderrBytes"])))
-        yield dict(workload=workload, samples=rows, metrics=metrics_for(rows, sides, metrics))
+                stdout = integer(source["stdoutBytes"])
+                stderr = integer(source["stderrBytes"])
+                index[workload, side, rep] = dict(
+                    repetition=rep, orderPosition=order, milliseconds=number(source["milliseconds"]),
+                    peakRootBytes=integer(peak) if peak is not None else None, stdoutBytes=stdout,
+                    stderrBytes=stderr, inspectionBytes=0, bytes=stdout + stderr,
+                )
+    return index
 
 
 def metrics_for(rows, sides, metrics):
     return {k: comparison(*[[s[k] for s in rows[side]] for side in sides]) for k in metrics}
+
+
+def paired_results(index, cases, sides, n, metrics, field):
+    for case in cases:
+        rows = {side: [index[case, side, rep] for rep in range(1, n + 1)] for side in sides}
+        result = {field: case, "samples": rows, "metrics": metrics_for(rows, sides, metrics)}
+        if case in SAVED:
+            step_keys = ("stepMs", "stepStdoutBytes", "stepStderrBytes")
+            step_keys += tuple("stepTokens_" + k.removeprefix("tokens_") for k in metrics if k.startswith("tokens_"))
+            steps = 2 if case == "saved-investigation" else 1
+            result["stepMetrics"] = [
+                {key: comparison(*[[row[key][step] for row in rows[side]] for side in sides]) for key in step_keys}
+                for step in range(steps)
+            ]
+        yield result
 
 
 def diagnostic_index(data, n):
@@ -194,7 +209,7 @@ def diagnostic_index(data, n):
             else:
                 timeout = case == "timeout"
                 expected_exit = 1 if case in ("failing-stack", "compile-error") else 0
-                expected_actions = 2 if case in ("green", "skipped", "counter-conflict") else 1
+                expected_actions = 2 if case in ("green", "warnings", "skipped", "counter-conflict") else 1
                 require(source["diagnosticAssertionPassed"] is True and source["externallyTerminated"] is timeout
                         and exit_code == native and (timeout or exit_code == expected_exit)
                         and row["actions"] == expected_actions
@@ -259,17 +274,16 @@ def summarize(env, data, tokens, digest):
             "Unexpected protocol or repetitions")
     output = metadata(env, data)
     index = diagnostic_index(data, n)
-    encodings = [attach_tokens(index, t, digest) for t in tokens]
+    versions = version_index(data, n)
+    encodings = [attach_tokens(index | versions, t, digest) for t in tokens]
     require(len(set(encodings)) == len(encodings), "Duplicate token encoding")
     metrics = ("bytes", "stdoutBytes", "stderrBytes", "inspectionBytes", "actions", "totalMs")
-    metrics += tuple("tokens_" + e for e in encodings)
-    sides = ("baseline", "wrapper")
-    comparisons = []
-    for case in (*CASES, *SAVED):
-        rows = {side: [index[case, side, r] for r in range(1, n+1)] for side in sides}
-        comparisons.append(dict(scenario=case, samples=rows, metrics=metrics_for(rows, sides, metrics)))
-    output.update(protocolVersion=2, repetitions=n, versionComparison=list(version_comparisons(data, n)),
-                  diagnosticComparisons=comparisons,
+    token_keys = tuple("tokens_" + e for e in encodings)
+    version_metrics = ("milliseconds", "peakRootBytes", "bytes", "stdoutBytes", "stderrBytes") + token_keys
+    output.update(protocolVersion=2, repetitions=n,
+                  versionComparison=list(paired_results(versions, WORKLOADS, ("reference", "candidate"), n, version_metrics, "workload")),
+                  diagnosticComparisons=list(paired_results(index, (*CASES, *SAVED), ("baseline", "wrapper"), n,
+                                                            metrics + token_keys, "scenario")),
                   tokenization=[dict(encoding=e, tiktokenVersion=TIKTOKEN) for e in encodings])
     return output
 

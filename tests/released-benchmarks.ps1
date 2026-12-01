@@ -18,6 +18,7 @@ if (!$OwnedWorker) {
 }
 $handshake = [Console]::In.ReadLineAsync()
 if (!$handshake.Wait(15000) -or $handshake.Result -cne 'go') { throw 'Benchmark worker did not acquire process ownership' }
+. (Join-Path $PSScriptRoot 'benchmark-process.ps1')
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Push-Location $repo
 try {
@@ -37,7 +38,7 @@ try {
         $url = "https://github.com/flyflippy-prog/dotcheck/releases/download/v$version/$name.zip"
         $zip = Join-Path $root "$name.zip"
         Invoke-WebRequest -Uri $url -OutFile $zip
-        if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $package.sha256) { throw "Published ZIP hash mismatch for $version" }
+        Assert-BenchmarkSha256 $zip $package.sha256
         Expand-Archive -LiteralPath $zip -DestinationPath $root
         $package.exe = (Resolve-Path -LiteralPath (Join-Path $root "$name/dotcheck.exe")).Path
         $product = (Get-Item -LiteralPath $package.exe).VersionInfo.ProductVersion

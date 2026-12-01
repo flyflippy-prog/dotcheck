@@ -11,9 +11,15 @@ protocol = import_module("benchmark-summary")
 
 
 def count_samples(payload, encoding):
-    protocol.diagnostic_index(payload, protocol.integer(payload["repetitions"]))
+    repetitions = protocol.integer(payload["repetitions"])
+    protocol.diagnostic_index(payload, repetitions)
+    protocol.version_index(payload, repetitions)
+    versions = [
+        dict(sample, scenario=group["workload"], variant=group["variant"], inspectionBytes=0)
+        for group in payload["results"] for sample in group["samples"]
+    ]
     rows = []
-    for sample in payload["agent"]["samples"] + payload["saved"]:
+    for sample in versions + payload["agent"]["samples"] + payload["saved"]:
         inputs = [sample["tokenInputs"], *sample.get("followupTokenInputs", [])]
         protocol.require(len(inputs) == len(sample.get("stepStdoutBytes", [None])), "Incomplete token inputs")
         totals = dict(stdout=0, stderr=0, inspection=0)

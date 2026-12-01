@@ -45,8 +45,12 @@ function Sample([string]$Tool, [hashtable]$Workload, [int]$Repetition, [int]$Pos
     if ($Workload.name -eq 'startup' -and !$value.help) { throw 'Help output missing' }
     if ($Workload.name -eq 'reader10000' -and ($value.total -ne 10000 -or $value.passed -ne 10000)) { throw 'Incorrect reader counts' }
     if ($Workload.name -eq 'journal1000' -and ($value.outcome -ne 'passed' -or $value.exit -ne 0)) { throw 'Incorrect journal result' }
-    return @{ milliseconds=$run.elapsedMs; peakRootBytes=$run.peakRootBytes; repetition=$Repetition; orderPosition=$Position
+    $sample = @{ milliseconds=$run.elapsedMs; peakRootBytes=$run.peakRootBytes; repetition=$Repetition; orderPosition=$Position
         stdoutBytes=$run.stdoutBytes; stderrBytes=$run.stderrBytes }
+    if ($IncludeTokenInputs -and $Repetition -gt 0) {
+        $sample.tokenInputs = @{ stdout=$run.stdout; stderr=$run.stderr; inspection='' }
+    }
+    return $sample
 }
 $results = [Collections.Generic.List[object]]::new()
 foreach ($workload in @(
