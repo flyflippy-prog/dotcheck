@@ -1,52 +1,57 @@
-"""Count literal synthetic output tokens, not model billing or whole prompts.
-
-Run with an explicitly installed/pinned tiktoken version and cached encoding data.
-The input/results stay local. The script makes no model API calls.
-"""
+"""Count literal output tokens in synthetic benchmark streams."""
 import argparse
+import hashlib
 import importlib.metadata
 import json
 from pathlib import Path
-import statistics
+
+from importlib import import_module
+
+protocol = import_module("benchmark-summary")
+
+
+def count_samples(payload, encoding):
+    protocol.diagnostic_index(payload, protocol.integer(payload["repetitions"]))
+    rows = []
+    for sample in payload["agent"]["samples"] + payload["saved"]:
+        inputs = [sample["tokenInputs"], *sample.get("followupTokenInputs", [])]
+        protocol.require(len(inputs) == len(sample.get("stepStdoutBytes", [None])), "Incomplete token inputs")
+        totals = dict(stdout=0, stderr=0, inspection=0)
+        counts = []
+        for i, streams in enumerate(inputs):
+            row = {}
+            for key in totals:
+                value = streams.get(key, "") if i else streams[key]
+                byte_count = len(value.encode("utf-8"))
+                if key != "inspection" and "stepStdoutBytes" in sample:
+                    protocol.require(byte_count == sample["step" + key.title() + "Bytes"][i], "Step encoding mismatch")
+                totals[key] += byte_count
+                row[key] = len(encoding.encode_ordinary(value))
+            counts.append(row)
+        protocol.require(all(totals[k] == sample[k + "Bytes"] for k in totals), "Byte accounting mismatch")
+        rows.append(dict(scenario=sample["scenario"], variant=sample["variant"],
+                         repetition=sample["repetition"], tokens=sum(sum(s.values()) for s in counts),
+                         streams=counts))
+    return rows
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("results", type=Path)
-    parser.add_argument("--encoding", required=True, help="Explicit tiktoken encoding")
+    parser.add_argument("--encoding", choices=protocol.ENCODINGS, required=True)
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     import tiktoken
+    version = importlib.metadata.version("tiktoken")
+    protocol.require(version == protocol.TIKTOKEN, "Unexpected tiktoken version")
+    raw = args.results.read_bytes()
     encoding = tiktoken.get_encoding(args.encoding)
-    payload = json.loads(args.results.read_text(encoding="utf-8-sig"))
-    samples = payload["agent"]["samples"]
-    if not samples:
-        raise ValueError("No agent samples")
-    rows = []
-    for sample in samples:
-        inputs = sample["tokenInputs"]
-        counts = {}
-        for key in ("stdout", "stderr", "inspection"):
-            value = inputs[key]
-            if len(value.encode("utf-8")) != sample[key + "Bytes"]:
-                raise ValueError("Byte accounting mismatch")
-            counts[key] = len(encoding.encode_ordinary(value))
-        if sum(sample[k + "Bytes"] for k in counts) != sample["bytes"]:
-            raise ValueError("Total byte accounting mismatch")
-        rows.append({
-            "scenario": sample["scenario"], "variant": sample["variant"],
-            "repetition": sample["repetition"], "tokens": sum(counts.values()),
-            "streams": counts
-        })
-    groups = []
-    for scenario, variant in sorted({(x["scenario"], x["variant"]) for x in rows}):
-        values = [x["tokens"] for x in rows if x["scenario"] == scenario and x["variant"] == variant]
-        groups.append({"scenario": scenario, "variant": variant, "n": len(values),
-                       "medianOutputTokens": statistics.median(values)})
-    with args.output.open("x", encoding="utf-8") as f:
-        json.dump({"encoding": args.encoding, "tiktokenVersion": importlib.metadata.version("tiktoken"),
-                   "method": "Sum of literal tokens in separate LF-normalized stdout, stderr and inspection streams; no message framing or tool-call overhead.",
-                   "samples": rows, "groups": groups}, f, indent=2)
-        f.write("\n")
+    rows = count_samples(protocol.parse(raw), encoding)
+    output = dict(encoding=args.encoding, tiktokenVersion=version, samples=rows,
+                  resultsSha256=hashlib.sha256(raw).hexdigest())
+    with args.output.open("x", encoding="utf-8") as file:
+        file.write(json.dumps(output, indent=2) + "\n")
+
 
 if __name__ == "__main__":
     main()

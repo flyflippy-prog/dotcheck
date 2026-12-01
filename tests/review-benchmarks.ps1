@@ -42,6 +42,7 @@ function Sample([string]$Tool, [hashtable]$Workload, [int]$Repetition, [int]$Pos
     $run = Measure-Command $Tool $Workload.arguments $root 15000 -SampleMemory
     if ($run.exit -ne 0 -or $run.terminated) { throw "Workload $($Workload.name) failed (exit=$($run.exit))" }
     $value = $run.stdout | ConvertFrom-Json
+    if ($Workload.name -eq 'startup' -and !$value.help) { throw 'Help output missing' }
     if ($Workload.name -eq 'reader10000' -and ($value.total -ne 10000 -or $value.passed -ne 10000)) { throw 'Incorrect reader counts' }
     if ($Workload.name -eq 'journal1000' -and ($value.outcome -ne 'passed' -or $value.exit -ne 0)) { throw 'Incorrect journal result' }
     return @{ milliseconds=$run.elapsedMs; peakRootBytes=$run.peakRootBytes; repetition=$Repetition; orderPosition=$Position
@@ -76,8 +77,8 @@ foreach ($workload in @(
 $payload = @{
     utc=[datetime]::UtcNow.ToString('o'); repetitions=$Repetitions; fixtureRoot=$root
     method='One warm-up per variant/workload, alternating measured launches and warm OS caches. Root PeakWorkingSet64 is sampled while alive about every 2 ms. Fast launches can have a timing result and a missing memory sample.'
-    reference=@{ sha256=(Get-FileHash $ReferenceTool).Hash; bytes=(Get-Item $ReferenceTool).Length }
-    candidate=@{ sha256=(Get-FileHash $CandidateTool).Hash; bytes=(Get-Item $CandidateTool).Length }
+    reference=@{ sha256=(Get-FileHash -LiteralPath $ReferenceTool).Hash; bytes=(Get-Item -LiteralPath $ReferenceTool).Length }
+    candidate=@{ sha256=(Get-FileHash -LiteralPath $CandidateTool).Hash; bytes=(Get-Item -LiteralPath $CandidateTool).Length }
     largeTrxBytes=(Get-Item $large).Length; journalBytes=(Get-Item $journal).Length; results=$results.ToArray()
 }
 if ($AgentScenarios) {

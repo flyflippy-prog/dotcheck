@@ -1,141 +1,292 @@
-"""Produce a numeric-only benchmark report from reviewed local synthetic evidence."""
+"""Validate private benchmark evidence and export allowlisted measurements."""
 import argparse
+import hashlib
 import json
 import math
+import re
 import statistics
 from pathlib import Path
 
 CASES = {
     "green": ("passed", 0), "failing-stack": ("tests_failed", 1),
     "warnings": ("diagnostics_exceeded", 1), "skipped": ("skipped_disallowed", 1),
-    "counter-conflict": ("report_invalid", 2), "timeout": ("timeout", 124)
+    "counter-conflict": ("report_invalid", 2), "timeout": ("timeout", 124),
+    "compile-error": ("build_failed", 1),
+}
+SAVED = {
+    "saved-reread": 1, "journal-replay": 1, "saved-investigation": 1,
+    "missing-trx": 2, "empty-trx": 2, "empty-file": 2, "corrupt-trx": 2,
+    "stale-trx": 2, "contradictory-trx": 2,
+    "budget-1024": 1, "budget-4096": 1, "budget-16384": 1,
 }
 WORKLOADS = ("startup", "reader10000", "journal1000")
-HASHES = {
-    "1.0.0": "6f3f10f67dad5d22abb2aead15081b3cd0019d126598a6793e3f16e098a30991",
-    "1.1.0": "1c7966c09a6f8e6cd0d43d9bb030f84a586e1e7bff6f8552634eeb1759a08655"
+RELEASES = {
+    "1.0.0": (
+        "6f3f10f67dad5d22abb2aead15081b3cd0019d126598a6793e3f16e098a30991",
+        "391c7b5e202baa1ec96405fbd70191d78b7bffb5aadd7436821d1a7f0b605fee",
+        "f8cf5b16d1ad80a5667f10a825bcc5e75951e2a7",
+    ),
+    "1.1.0": (
+        "1c7966c09a6f8e6cd0d43d9bb030f84a586e1e7bff6f8552634eeb1759a08655",
+        "0ba1cad7c290a6c7f5e8b8dd9b0866b6963782d2c7f60f420f3aab842cc7f338",
+        "1650d0e6bd22f79ef818b7b1f6f7aeebb0f38022",
+    ),
 }
+ENCODINGS = ("o200k_base", "cl100k_base")
+TIKTOKEN = "0.12.0"
 
-def load(path):
-    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def parse(raw):
+    def unique(pairs):
+        result = dict(pairs)
+        require(len(result) == len(pairs), "Duplicate JSON property")
+        return result
+
+    return json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique)
+
 
 def number(value):
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
-        raise ValueError(f"Invalid numeric measurement: {value!r}")
+    require(type(value) in (int, float) and math.isfinite(value) and value >= 0,
+            "Invalid nonnegative measurement")
     return value
 
+
+def integer(value, *, signed=False):
+    require(type(value) is int and (signed or value >= 0), "Invalid integer measurement")
+    return value
+
+
+def label(value, pattern):
+    require(isinstance(value, str) and re.fullmatch(pattern, value), "Invalid public metadata")
+    return value
+
+
 def stats(values):
-    valid = [number(x) for x in values if x is not None]
+    valid = [x for x in values if x is not None]
     quartiles = statistics.quantiles(valid, n=4, method="inclusive") if len(valid) >= 2 else None
     return {"n": len(valid), "missing": len(values) - len(valid),
             "median": statistics.median(valid) if valid else None,
-            "q1": quartiles[0] if quartiles else None,
-            "q3": quartiles[2] if quartiles else None,
-            "min": min(valid) if valid else None, "max": max(valid) if valid else None}
+            "q1": quartiles[0] if quartiles else None, "q3": quartiles[2] if quartiles else None}
+
 
 def comparison(reference, candidate):
-    if len(reference) != len(candidate):
-        raise ValueError("Unpaired samples")
-    pairs = [(r, c) for r, c in zip(reference, candidate) if r is not None and c is not None]
-    deltas = [c-r for r,c in pairs]
-    ratios = [c/r for r,c in pairs if r > 0]
+    require(len(reference) == len(candidate), "Unpaired samples")
+    deltas = [c-r if r is not None and c is not None else None for r, c in zip(reference, candidate)]
+    ratios = [c/r if r is not None and c is not None and r > 0 else None for r, c in zip(reference, candidate)]
     return {"reference": stats(reference), "candidate": stats(candidate),
-            "pairedCount": len(pairs),
-            "medianCandidateMinusReference": statistics.median(deltas) if deltas else None,
-            "medianCandidateOverReference": statistics.median(ratios) if ratios else None,
-            "ratioCount": len(ratios)}
+            "candidateMinusReference": stats(deltas), "candidateOverReference": stats(ratios),
+            "pairedCount": sum(x is not None for x in deltas)}
+
+
+def packages(env, data):
+    require(len(env["packages"]) == 2, "Expected two release packages")
+    by_version = {p["version"]: p for p in env["packages"]}
+    require(by_version.keys() == RELEASES.keys(), "Unexpected release packages")
+    output = []
+    for version, side in zip(RELEASES, ("reference", "candidate")):
+        zip_hash, exe_hash, build_id = RELEASES[version]
+        package = by_version[version]
+        require((package["zipSha256"].lower(), package["exeSha256"].lower(), package["buildId"])
+                == (zip_hash, exe_hash, build_id), "Release hash or build identity mismatch")
+        require(data[side]["sha256"].lower() == exe_hash, "Measured executable hash mismatch")
+        name = f"dotcheck-{version}-win-x64"
+        url = f"https://github.com/flyflippy-prog/dotcheck/releases/download/v{version}/{name}.zip"
+        require(package["url"] == url, "Release URL mismatch")
+        output.append(dict(version=version, buildId=build_id, zipSha256=zip_hash, exeSha256=exe_hash, url=url))
+    identity = env["candidateIdentity"]
+    require(tuple(identity[k] for k in ("toolVersion", "buildId", "runtimeId", "buildMode"))
+            == ("1.1.0", RELEASES["1.1.0"][2], "win-x64", "managed"), "Candidate identity mismatch")
+    return output
+
+
+def metadata(env, data):
+    cpu = env["cpu"]
+    require(env["architecture"] == "X64" and env["powerLine"] in ("Online", "Offline", "Unknown"),
+            "Unexpected architecture or power source")
+    loads = {}
+    for label_key in ("cpuLoadBeforePercent", "cpuLoadAfterPercent"):
+        loads[label_key] = [integer(x) if x is not None else None for x in env[label_key]]
+        require(bool(loads[label_key]) and all(x is None or x <= 100 for x in loads[label_key]), "Invalid CPU load")
+    return dict(
+        benchmarkRevision=label(env["benchmarkRevision"], r"[a-f0-9]{40}"),
+        architecture="X64", powerLine=env["powerLine"], **loads,
+        fileSystem=label(env["fileSystem"], r"[a-zA-Z0-9]{1,16}"),
+        powerScheme=label(env["powerScheme"], r"[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}"),
+        os=label(env["os"], r"Microsoft Windows(?: NT)? [0-9.]+"),
+        sdk=label(env["sdk"], r"[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.-]+)?"),
+        powershell=label(env["powershell"], r"[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.-]+)?"),
+        cpu=dict(name=label(cpu["Name"].strip(), r"[a-zA-Z0-9 ()@+.,-]{1,120}"),
+                 cores=integer(cpu["NumberOfCores"]), logicalProcessors=integer(cpu["NumberOfLogicalProcessors"])),
+        ramBytes=integer(env["ramBytes"]),
+        runtimes=[label(x, r"Microsoft\.(?:NETCore|AspNetCore|WindowsDesktop)\.App [0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.-]+)?")
+                  for x in env["runtimes"]],
+        packages=packages(env, data),
+    )
+
+
+def position(rep, side, sides):
+    return 1 if (side == sides[0]) == (rep % 2 == 1) else 2
+
+
+def version_comparisons(data, n):
+    groups = {(r["workload"], r["variant"]): r for r in data["results"]}
+    sides = ("reference", "candidate")
+    require(len(data["results"]) == 6 and groups.keys() == {(w, v) for w in WORKLOADS for v in sides},
+            "Incomplete version comparison")
+    metrics = ("milliseconds", "peakRootBytes", "stdoutBytes", "stderrBytes")
+    for workload in WORKLOADS:
+        rows = {}
+        for side in sides:
+            group = groups[workload, side]["samples"]
+            require(len(group) == n, "Incomplete version samples")
+            rows[side] = []
+            for rep, source in enumerate(group, 1):
+                order = position(rep, side, sides)
+                require(integer(source["repetition"]) == rep and integer(source["orderPosition"]) == order,
+                        "Unexpected version trial order")
+                peak = source["peakRootBytes"]
+                rows[side].append(dict(repetition=rep, orderPosition=order,
+                                       milliseconds=number(source["milliseconds"]),
+                                       peakRootBytes=integer(peak) if peak is not None else None,
+                                       stdoutBytes=integer(source["stdoutBytes"]),
+                                       stderrBytes=integer(source["stderrBytes"])))
+        yield dict(workload=workload, samples=rows, metrics=metrics_for(rows, sides, metrics))
+
+
+def metrics_for(rows, sides, metrics):
+    return {k: comparison(*[[s[k] for s in rows[side]] for side in sides]) for k in metrics}
+
+
+def diagnostic_index(data, n):
+    index = {}
+    sides = ("baseline", "wrapper")
+    for source in data["agent"]["samples"] + data["saved"]:
+        case = source["scenario"]
+        side = source["variant"]
+        rep = integer(source["repetition"])
+        key = case, side, rep
+        require(side in sides and 1 <= rep <= n and key not in index, "Invalid or duplicate diagnostic sample")
+        order = position(rep, side, sides)
+        require(integer(source["orderPosition"]) == order, "Unexpected diagnostic order")
+        exit_code = integer(source["exit"], signed=True)
+        row = dict(repetition=rep, orderPosition=order, exit=exit_code, totalMs=number(source["totalMs"]))
+        for k in ("bytes", "stdoutBytes", "stderrBytes", "inspectionBytes", "actions", "repeatedTestRuns"):
+            row[k] = integer(source[k])
+        require(row["bytes"] == sum(row[k] for k in ("stdoutBytes", "stderrBytes", "inspectionBytes"))
+                and row["repeatedTestRuns"] == 0, "Inconsistent diagnostic accounting")
+        if case in CASES:
+            outcome, wrapper_exit = CASES[case]
+            require(source["expectedOutcome"] == outcome, "Unexpected diagnostic outcome")
+            native = source["nativeExit"]
+            row["nativeExit"] = integer(native, signed=True) if native is not None else None
+            if side == "wrapper":
+                require(exit_code == wrapper_exit and source["outcome"] == outcome
+                        and source["processTreeCompleted"] is True and source["journalRecorded"] is True
+                        and row["actions"] == 1 and row["inspectionBytes"] == 0, "Unconfirmed wrapper sample")
+                row["warningDiagnostics"] = integer(source["warningDiagnostics"])
+                if case == "warnings":
+                    require(row["warningDiagnostics"] > 0, "Missing wrapper warnings")
+            else:
+                timeout = case == "timeout"
+                expected_exit = 1 if case in ("failing-stack", "compile-error") else 0
+                expected_actions = 2 if case in ("green", "skipped", "counter-conflict") else 1
+                require(source["diagnosticAssertionPassed"] is True and source["externallyTerminated"] is timeout
+                        and exit_code == native and (timeout or exit_code == expected_exit)
+                        and row["actions"] == expected_actions
+                        and (row["inspectionBytes"] > 0) == (expected_actions == 2), "Unconfirmed baseline sample")
+        else:
+            require(case in SAVED and exit_code == SAVED[case] and source["diagnosticAssertionPassed"] is True
+                    and row["inspectionBytes"] == 0, "Unconfirmed saved sample")
+            steps = 2 if case == "saved-investigation" else 1
+            require(row["actions"] == steps, "Wrong number of saved-evidence steps")
+            for step_key, metric, check in (
+                ("stepStdoutBytes", "stdoutBytes", integer), ("stepStderrBytes", "stderrBytes", integer),
+                ("stepMs", "totalMs", number),
+            ):
+                values = [check(x) for x in source[step_key]]
+                consistent = sum(values) <= row[metric] if step_key == "stepMs" else sum(values) == row[metric]
+                require(len(values) == steps and consistent, "Inconsistent steps")
+                row[step_key] = values
+            hidden = integer(source["hiddenRecords"])
+            if case.startswith("budget-"):
+                cap = int(case.removeprefix("budget-"))
+                require((hidden >= 100 and row["stdoutBytes"] <= cap) if side == "wrapper"
+                        else (hidden == 0 and row["stdoutBytes"] > cap), "Inconsistent output budget")
+            else:
+                require(hidden == 0, "Unexpected omitted records")
+            row["hiddenRecords"] = hidden
+        index[key] = row
+    expected = {(c, v, r) for c in CASES.keys() | SAVED.keys() for v in sides for r in range(1, n+1)}
+    require(index.keys() == expected, "Incomplete paired diagnostic samples")
+    return index
+
+
+def attach_tokens(index, tokens, digest):
+    encoding = tokens["encoding"]
+    require(encoding in ENCODINGS and tokens["tiktokenVersion"] == TIKTOKEN
+            and tokens["resultsSha256"] == digest, "Token provenance mismatch")
+    seen = set()
+    for source in tokens["samples"]:
+        key = source["scenario"], source["variant"], integer(source["repetition"])
+        require(key in index and key not in seen, "Unmatched or duplicate token sample")
+        seen.add(key)
+        row = index[key]
+        steps = source["streams"]
+        require(len(steps) == row["actions"] if key[0] in SAVED else len(steps) == 1, "Incomplete token steps")
+        counts = []
+        for i, step in enumerate(steps):
+            require(step.keys() == {"stdout", "stderr", "inspection"}, "Unexpected token stream")
+            for stream, count in step.items():
+                length = (row["step" + stream.title() + "Bytes"][i] if key[0] in SAVED and stream != "inspection"
+                          else row[stream + "Bytes"])
+                require(integer(count) <= length and (count == 0) == (length == 0), "Impossible token count")
+            counts.append(sum(step.values()))
+        row["tokens_" + encoding] = integer(source["tokens"])
+        require(row["tokens_" + encoding] == sum(counts), "Inconsistent token total")
+        row["stepTokens_" + encoding] = counts
+    require(seen == index.keys(), "Incomplete token coverage")
+    return encoding
+
+
+def summarize(env, data, tokens, digest):
+    n = integer(env["repetitions"])
+    require(integer(env["protocolVersion"]) == 2 and n == integer(data["repetitions"]) and n in range(3, 32, 2),
+            "Unexpected protocol or repetitions")
+    output = metadata(env, data)
+    index = diagnostic_index(data, n)
+    encodings = [attach_tokens(index, t, digest) for t in tokens]
+    require(len(set(encodings)) == len(encodings), "Duplicate token encoding")
+    metrics = ("bytes", "stdoutBytes", "stderrBytes", "inspectionBytes", "actions", "totalMs")
+    metrics += tuple("tokens_" + e for e in encodings)
+    sides = ("baseline", "wrapper")
+    comparisons = []
+    for case in (*CASES, *SAVED):
+        rows = {side: [index[case, side, r] for r in range(1, n+1)] for side in sides}
+        comparisons.append(dict(scenario=case, samples=rows, metrics=metrics_for(rows, sides, metrics)))
+    output.update(protocolVersion=2, repetitions=n, versionComparison=list(version_comparisons(data, n)),
+                  diagnosticComparisons=comparisons,
+                  tokenization=[dict(encoding=e, tiktokenVersion=TIKTOKEN) for e in encodings])
+    return output
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("evidence", type=Path)
-    parser.add_argument("--tokens", type=Path)
+    parser.add_argument("--tokens", action="append", type=Path, default=[])
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    env = load(args.evidence / "environment.json")
-    data = load(args.evidence / "results.json")
-    n = env["repetitions"]
-    if env["protocolVersion"] != 1 or n != data["repetitions"] or n not in range(3, 32, 2):
-        raise ValueError("Unexpected protocol or repetitions")
-    if {p["version"]: p["zipSha256"].lower() for p in env["packages"]} != HASHES:
-        raise ValueError("Release hash metadata mismatch")
-    for p, k in zip(sorted(env["packages"], key=lambda p:p["version"]), ("reference","candidate")):
-        if p["exeSha256"].lower() != data[k]["sha256"].lower():
-            raise ValueError("Measured executable hash mismatch")
+    env = parse((args.evidence / "environment.json").read_bytes())
+    raw = (args.evidence / "results.json").read_bytes()
+    output = summarize(env, parse(raw), [parse(t.read_bytes()) for t in args.tokens], hashlib.sha256(raw).hexdigest())
+    serialized = json.dumps(output, indent=2, allow_nan=False)
+    with args.output.open("x", encoding="utf-8") as file:
+        file.write(serialized + "\n")
 
-    version_results = []
-    version_groups = {(r["workload"],r["variant"]): r for r in data["results"]}
-    if len(data["results"]) != 6 or set(version_groups) != {(w,v) for w in WORKLOADS for v in ("reference","candidate")}:
-        raise ValueError("Incomplete version comparison")
-    for w in WORKLOADS:
-        ref, cand = [version_groups[w,v]["samples"] for v in ("reference","candidate")]
-        if len(ref) != n or len(cand) != n:
-            raise ValueError("Incomplete version samples")
-        rows = {v: [{k: number(s[k]) if s[k] is not None else None
-                     for k in ("milliseconds","peakRootBytes")} for s in group]
-                for v,group in (("reference",ref),("candidate",cand))}
-        version_results.append({"workload":w,"samples":rows,
-            "metrics": {k: comparison([s[k] for s in rows["reference"]],[s[k] for s in rows["candidate"]])
-                        for k in ("milliseconds","peakRootBytes")}})
-
-    index = {}
-    metrics = ("bytes","stdoutBytes","stderrBytes","inspectionBytes","actions","repeatedTestRuns",
-               "firstUsefulMs","totalMs","childIntervalMs","outsideChildIntervalMs")
-    for s in data["agent"]["samples"]:
-        case, variant, rep = s["scenario"], s["variant"], s["repetition"]
-        key = case,variant,rep
-        if key in index or case not in CASES or variant not in ("baseline","wrapper") or rep not in range(1,n+1):
-            raise ValueError("Unexpected or duplicate agent sample")
-        expected, exit_code = CASES[case]
-        if s["expectedOutcome"] != expected:
-            raise ValueError("Unexpected diagnostic")
-        if variant == "wrapper" and (s["exit"] != exit_code or s["outcome"] != expected or
-                s["processTreeCompleted"] is not True or s["journalRecorded"] is not True):
-            raise ValueError("Unconfirmed wrapper sample")
-        if variant == "baseline" and s["diagnosticAssertionPassed"] is not True:
-            raise ValueError("Unconfirmed baseline sample")
-        row = {k: number(s[k]) if s[k] is not None else None for k in metrics}
-        if row["bytes"] != sum(row[k] for k in ("stdoutBytes","stderrBytes","inspectionBytes")):
-            raise ValueError("Byte accounting mismatch")
-        if row["repeatedTestRuns"] != 0:
-            raise ValueError("Unexpected repeated execution")
-        row.update(repetition=rep, orderPosition=number(s["orderPosition"]), exit=s["exit"], nativeExit=s["nativeExit"])
-        if variant == "wrapper":
-            row["warningDiagnostics"] = number(s["warningDiagnostics"])
-        index[key] = row
-    if len(index) != len(CASES)*2*n:
-        raise ValueError("Incomplete paired agent samples")
-    token_metadata = None
-    if args.tokens:
-        t = load(args.tokens)
-        seen = set()
-        for row in t["samples"]:
-            key = row["scenario"],row["variant"],row["repetition"]
-            if key not in index or key in seen:
-                raise ValueError("Unmatched/duplicate token sample")
-            seen.add(key)
-            index[key]["outputTokens"] = number(row["tokens"])
-        if seen != set(index):
-            raise ValueError("Incomplete token coverage")
-        token_metadata = {"encoding":t["encoding"],"tiktokenVersion":t["tiktokenVersion"],
-                          "scope":"literal LF-normalized streams only"}
-        metrics += ("outputTokens",)
-    agent_results = []
-    for case in CASES:
-        rows = {v: [index[case,v,r] for r in range(1,n+1)] for v in ("baseline","wrapper")}
-        for i,(r,c) in enumerate(zip(rows["baseline"],rows["wrapper"]),1):
-            if (r["orderPosition"],c["orderPosition"]) != ((1,2) if i%2 else (2,1)):
-                raise ValueError("Unexpected trial order")
-        agent_results.append({"scenario":case,"expectedOutcome":CASES[case][0],"samples":rows,
-            "metrics":{k:comparison([s[k] for s in rows["baseline"]],[s[k] for s in rows["wrapper"]]) for k in metrics}})
-    output = {"protocolVersion":1,"benchmarkRevision":env["benchmarkRevision"],
-        "repetitions":n,"sdk":env["sdk"],"powershell":env["powershell"],"os":env["os"],
-        "architecture":env["architecture"],"cpu":env["cpu"],"ramBytes":env["ramBytes"],
-        "packages":env["packages"],"tokenization":token_metadata,
-        "versionComparison":version_results,"scriptedDiagnosticComparison":agent_results,
-        "limitations":"Synthetic tasks, warm caches, literal output tokens, root-only memory, non-equivalent child timing boundaries. See methodology. Review metadata before publishing."}
-    with args.output.open("x", encoding="utf-8") as f:
-        json.dump(output,f,indent=2,allow_nan=False)
-        f.write("\n")
 
 if __name__ == "__main__":
     main()

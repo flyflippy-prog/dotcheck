@@ -43,7 +43,7 @@ $cases = @(
     @{ name='contradictory-trx'; args=@('-Path',(Join-Path $fixture 'mismatch.trx'),'-Json'); exit=2; error='counter_result_mismatch' }
 )
 foreach ($cap in 1024,4096,16384) {
-    $cases += @{ name="budget-$cap"; cap=$cap; args=@('-Path',$failures,'-Mode','Failed','-Top','100','-MaxChars','4096','-Json'); exit=1 }
+    $cases += @{ name="budget-$cap"; cap=$cap; args=@('-Path',$failures,'-Mode','Detail','-Test','Synthetic.Failure','-Top','100','-StackLines','20','-MaxChars','4096','-Json'); exit=1 }
 }
 
 foreach ($case in $cases) {
@@ -55,6 +55,7 @@ foreach ($case in $cases) {
             $tool = if ($variant -eq 'wrapper' -or $case.cap) { $Candidate } else { $Reference }
             $arguments = $case.args
             if ($case.cap -and $variant -eq 'wrapper') { $arguments += @('-MaxOutputBytes',[string]$case.cap) }
+            $clock = [Diagnostics.Stopwatch]::StartNew()
             $run = Measure-Command $tool $arguments $Root 15000
             $value = $run.stdout | ConvertFrom-Json
             if ($run.exit -ne $case.exit -or $run.terminated) { throw "Unexpected exit in $($case.name) / $variant" }
@@ -104,7 +105,7 @@ foreach ($case in $cases) {
                 repeatedTestRuns=0; actions=$samples.Count; inspectionBytes=0
                 stdoutBytes=($samples.stdoutBytes | Measure-Object -Sum).Sum
                 stderrBytes=($samples.stderrBytes | Measure-Object -Sum).Sum
-                totalMs=($samples.elapsedMs | Measure-Object -Sum).Sum
+                totalMs=$clock.Elapsed.TotalMilliseconds
                 stepStdoutBytes=@($samples.stdoutBytes); stepStderrBytes=@($samples.stderrBytes); stepMs=@($samples.elapsedMs)
             }
             $row.bytes = $row.stdoutBytes + $row.stderrBytes
