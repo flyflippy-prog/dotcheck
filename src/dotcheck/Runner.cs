@@ -56,7 +56,7 @@ internal static partial class Runner
         }
         return "VSTest";
     }
-    public static (Dictionary<string, object?>, int) Run(Options o)
+    public static (Dictionary<string, object?>, int) Run(Options o, out string? reportEvidence)
     {
         foreach (var a in o.Array("DotnetArgs"))
         {
@@ -426,6 +426,17 @@ internal static partial class Runner
         if (warningExceeded)
             causes.Add("diagnostics_exceeded");
         string outcome = causes.FirstOrDefault() ?? "passed";
+        var firstFailure = validReports.FirstOrDefault(r => !string.IsNullOrEmpty(r.FirstFailure));
+        var firstRunError = validReports.FirstOrDefault(r => !string.IsNullOrEmpty(r.FirstRunError));
+        reportEvidence = outcome switch
+        {
+            "tests_failed" => firstFailure?.Path,
+            "test_run_failed" or "aborted" => firstRunError?.Path,
+            "skipped_disallowed" => validReports.FirstOrDefault(r => r.Skipped > 0)?.Path,
+            _ => null
+        };
+        if (reportEvidence == null && reportExit == 2)
+            reportEvidence = reports?.FirstErrorPath;
         var p = new Dictionary<string, object?> { ["phase"] = verb == "test" ? "TEST" : "BUILD", ["status"] = nativeExit == 0 && reportExit == 2 ? "invalid" : exit == 0 ? "pass" : "fail", ["exit"] = exit, ["nativeExit"] = nativeExit, ["seconds"] = Math.Round(timer.Elapsed.TotalSeconds, 3), ["outcome"] = outcome, ["runId"] = id, ["processTreeCompleted"] = tree, ["warningDiagnostics"] = capture.WarningCount };
         p["childExit"] = childExit;
         if (nativeSeconds != null)
@@ -530,8 +541,8 @@ internal static partial class Runner
                 "skipped_disallowed" => $"FailOnSkipped rejected {p["skipped"]} skipped result(s)",
                 "build_failed" => capture.Errors.FirstOrDefault()?.GetValueOrDefault("message") as string,
                 "diagnostics_exceeded" => $"warningDiagnostics={capture.WarningCount} threshold={warningThreshold}",
-                "tests_failed" => validReports.Select(r => r.FirstFailure).FirstOrDefault(s => !string.IsNullOrEmpty(s)) ?? $"failed={p["failed"]} other={p["other"]}",
-                "test_run_failed" or "aborted" => validReports.Select(r => r.FirstRunError).FirstOrDefault(s => !string.IsNullOrEmpty(s)),
+                "tests_failed" => firstFailure?.FirstFailure ?? $"failed={p["failed"]} other={p["other"]}",
+                "test_run_failed" or "aborted" => firstRunError?.FirstRunError,
                 _ => null
             };
             p["fact"] = fact ?? $"nativeExit={nativeExit}";
@@ -567,7 +578,17 @@ internal static partial class Runner
                     p["nextCommand"] = command;
                 }
             }
-            catch { exit = 2; p["exit"] = 2; p["status"] = "fail"; p["outcome"] = "runner_failed"; p["condition"] = "journal_write_failed"; p["fact"] = "journal_write_failed"; }
+            catch
+            {
+                if (reportEvidence == null && outcome == "passed" && validReports.Length == 1)
+                    reportEvidence = validReports[0].Path;
+                exit = 2;
+                p["exit"] = exit;
+                p["status"] = "fail";
+                p["outcome"] = "runner_failed";
+                p["condition"] = "journal_write_failed";
+                p["fact"] = "journal_write_failed";
+            }
         }
         return (p, exit);
     }

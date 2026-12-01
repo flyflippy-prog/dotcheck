@@ -45,6 +45,20 @@ if (mode == "diagnosticflood")
     return 0;
 }
 if (mode == "signed") return -7;
+if (mode == "timeout") { Thread.Sleep(30000); return 0; }
+if (mode == "finishjournalfailure")
+{
+    string journal = Environment.GetEnvironmentVariable("DOTCHECK_SIM_FINISH_JOURNAL")!;
+    File.SetAttributes(journal, File.GetAttributes(journal) | FileAttributes.ReadOnly);
+    mode = "trxpass";
+}
+if (mode == "compactcompiler")
+{
+    Console.OutputEncoding = System.Text.Encoding.UTF8;
+    Console.WriteLine($"src/services/Options.cs(15,2): error CS1525: {new string('界', 1200)}");
+    Console.WriteLine("src/infrastructure/Options.cs(15,2): warning CS0001: synthetic warning");
+    mode = "counterconflict";
+}
 if (mode == "warning") { Console.WriteLine("file.cs(1,2): warning CS0001: password=synthetic-private warning"); return 0; }
 if (mode == "manywarnings")
 {
@@ -56,6 +70,24 @@ if (mode == "manywarnings")
 if (mode == "compilerzero") { Console.WriteLine("file.cs(1,2): error CS0001: synthetic compiler failure with zero exit"); return 0; }
 if (mode == "argv") { File.WriteAllText(pidFile + ".args", System.Text.Json.JsonSerializer.Serialize(args)); return 0; }
 if (mode == "missing") return 0;
+if (mode == "same-name-reports")
+{
+    int index = Array.IndexOf(args, "--results-directory");
+    string root = args[index + 1];
+    foreach (string project in new[] { "a-passing", "z-failing" })
+    {
+        string directory = Path.Combine(root, project);
+        Directory.CreateDirectory(directory);
+        string report = Path.Combine(directory, "shared.trx");
+        bool failed = project == "z-failing";
+        string outcome = failed ? "Failed" : "Passed";
+        string detail = failed ? "<Output><ErrorInfo><Message>Synthetic failure</Message></ErrorInfo></Output>" : "";
+        var time = DateTimeOffset.UtcNow.ToString("o");
+        File.WriteAllText(report, $"<TestRun><Times start='{time}' finish='{time}'/><Results><UnitTestResult testName='Synthetic.Native' outcome='{outcome}'>{detail}</UnitTestResult></Results><ResultSummary outcome='{(failed ? "Failed" : "Completed")}'><Counters total='1' passed='{(failed ? 0 : 1)}' failed='{(failed ? 1 : 0)}' notExecuted='0'/></ResultSummary></TestRun>");
+        Console.WriteLine("Results File: " + report);
+    }
+    return 1;
+}
 if (mode is "stale" or "invalid" or "invalidnonzero" or "trxpass" or "warnpass" or "nonzero" or "skip" or "testfail" or "counterconflict")
 {
     string? directory = null;

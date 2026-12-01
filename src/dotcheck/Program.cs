@@ -12,6 +12,7 @@ try
     options = Options.Parse(args);
     options.Validate();
     (Dictionary<string, object?> Payload, int Exit) result;
+    string? reportEvidence = null;
     if (options.Flag("Version"))
     {
         result = (ToolIdentity.Describe(), 0);
@@ -23,6 +24,8 @@ try
             ["help"] = new[] {
         $"dotcheck {ToolIdentity.Version} (Windows x64); no PowerShell runtime dependency.",
         "dotcheck --version [-Json]; -MaxOutputBytes <UTF-8 bytes> (minimum 1024).",
+        "-Run uses compact Summary text by default; -Full restores detailed text.",
+        "-Run -Json -Compact selects concise JSON summary diagnostics.",
         "dotcheck -Path <file.trx|directory> [-Recurse] [-NotBefore <ISO-date>] [-FailOnSkipped]",
         "dotcheck -Build|-Run -Project <project> [-Configuration Debug] [-Framework <TFM>] [-Filter <expression>]",
         "-Mode Summary|Failed|Skipped|Slow|Detail|RunErrors|Errors|Warnings; Detail requires -Test <literal>.",
@@ -44,7 +47,7 @@ try
     }
     else if (options.Flag("Build") || options.Flag("Run"))
     {
-        result = Runner.Run(options);
+        result = Runner.Run(options, out reportEvidence);
     }
     else if (options.Flag("Clean"))
     {
@@ -59,7 +62,7 @@ try
         var r = new ReportReader(options).Read();
         result = (r.Payload, r.Exit);
     }
-    Output.Emit(result.Payload, options);
+    Output.Emit(result.Payload, options, reportEvidence);
     return result.Exit;
 }
 catch (Exception e)

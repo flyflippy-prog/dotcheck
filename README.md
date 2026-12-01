@@ -248,6 +248,7 @@ version or a compatible later release.
 - Modes: `-Mode Failed` for names; `Detail -Test <literal-substring>` for diagnostics; `Skipped`, `Slow`, and `RunErrors` for those specific questions.
 - `-Filter` selects tests to execute; `-Test` is a case-insensitive literal substring selecting diagnostic rows only. Diagnostic filters and modes never change overall health.
 - Bound rows and fields with `-Top` and `-MaxChars`. With v1.1.0+, use `-MaxOutputBytes` (minimum 1024 bytes including final newline) for a total UTF-8 stdout limit and check `outputTruncated` and `hiddenRecords`. Use `-StackLines` with Detail and `-Json` for processing.
+- On builds with `-Full` in help, `-Run` defaults to compact Summary text. Use `-Full` for detailed text, `-Json` for full JSON, or `-Json -Compact` for compact JSON. Supply a journal for follow-up inspection of saved evidence.
 - Use `-NotBefore <run-start>` when reading TRX to reject stale reports. Prefer exact current-run files. Path accepts separate array arguments and directories; recursion requires Recurse.
 - Preserve exit codes: reader 0/1/2 = healthy/failure/invalid; native nonzero exits are preserved; missing/empty/invalid TRX and unconfirmed runs must not count as success.
 - Choose `-TimeoutSeconds` and `-MaxLogMiB` for the gate; defaults are 600 seconds and 64 MiB. Timeout 124, output/diagnostic limit 125, and Ctrl+C 130 are not successful completion. More than 65,536 distinct compiler diagnostics returns condition=diagnostic_limit.

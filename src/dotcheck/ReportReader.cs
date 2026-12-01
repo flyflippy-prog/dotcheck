@@ -5,7 +5,7 @@ using System.Xml;
 
 namespace Dotcheck;
 
-internal sealed record ReportResult(Dictionary<string, object?> Payload, int Exit, List<Report> Reports, List<Dictionary<string, object?>> Items);
+internal sealed record ReportResult(Dictionary<string, object?> Payload, int Exit, List<Report> Reports, List<Dictionary<string, object?>> Items, string? FirstErrorPath);
 internal sealed class Report
 {
     public string Path = "", Outcome = "";
@@ -21,9 +21,12 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
     readonly DateTimeOffset? notBefore = o.NotBefore;
     readonly List<Dictionary<string, object?>> rows = [], errors = [];
     long matched, unranked, invalid;
+    string? firstErrorPath;
     string Mode => mode;
     void Error(string report, string code, List<Dictionary<string, object?>>? differences = null, string? reportPath = null)
     {
+        if (invalid == 0)
+            firstErrorPath = reportPath;
         invalid++;
         if (errors.Count < top)
         {
@@ -35,7 +38,7 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
             if (differences != null)
             {
                 errors[^1]["counterDifferences"] = differences;
-                errors[^1]["reportPath"] = reportPath;
+                errors[^1]["reportPath"] = Output.Safe(reportPath, maxChars);
             }
         }
     }
@@ -185,7 +188,7 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
             p["invalid"] = invalid;
             p["errors"] = errors;
         }
-        return new(p, exit, reports, rows);
+        return new(p, exit, reports, rows, firstErrorPath);
     }
     static bool Is(string? s, params string[] values) => values.Contains(s, StringComparer.OrdinalIgnoreCase);
     static long Counter(XmlReader x, string key, bool optional = false)
@@ -468,10 +471,10 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
                         });
                     }
                 }
-                Error(file, "counter_result_mismatch", differences, Output.Safe(path, maxChars));
+                Error(file, "counter_result_mismatch", differences, path);
             }
         }
-        catch (Exception e) { r.Invalid = true; Error(file, e is CliError ? e.Message : "unreadable_or_invalid_xml"); }
+        catch (Exception e) { r.Invalid = true; Error(file, e is CliError ? e.Message : "unreadable_or_invalid_xml", reportPath: path); }
         return r;
     }
     void Details(XmlReader x, Dictionary<string, object?>? row, bool include)

@@ -77,8 +77,14 @@ internal static partial class Output
 
     [GeneratedRegex(@"[\p{Cc}\p{Cf}\s]+", RegexOptions.CultureInvariant, 250)]
     private static partial Regex Whitespace();
-    public static void Emit(Dictionary<string, object?> p, Options o)
+    public static void Emit(Dictionary<string, object?> p, Options o, string? reportEvidence = null)
     {
+        var full = p;
+        bool compactRun = o.CompactRunOutput && p.ContainsKey("phase") && p.ContainsKey("outcome");
+        if (compactRun)
+        {
+            p = CompactRun(p, reportEvidence);
+        }
         bool json = o.Flag("Json");
         string Render(Dictionary<string, object?> result)
         {
@@ -86,6 +92,9 @@ internal static partial class Output
             {
                 return Json(result) + Environment.NewLine;
             }
+
+            if (compactRun)
+                return CompactText(result) + Environment.NewLine;
 
             using var writer = new StringWriter();
             Text(result, o, writer.WriteLine);
@@ -105,7 +114,7 @@ internal static partial class Output
                 ["status"] = p.GetValueOrDefault("status") ?? "pass",
                 ["reason"] = Safe(reason?.ToString() ?? "output_limit", 48),
                 ["outputTruncated"] = true,
-                ["hiddenRecords"] = CountRecords(p)
+                ["hiddenRecords"] = CountRecords(full)
             };
             foreach (string key in new[] { "runId", "exit", "nativeExit", "outcome", "error", "condition", "reportVerification" })
             {
@@ -126,29 +135,159 @@ internal static partial class Output
             }
 
             rendered = Render(compact);
-            foreach (string key in new[] { "fact", "nextCommand" })
+            bool TryAdd(string[] keys, object? replacement = null)
             {
-                object? value = p.GetValueOrDefault(key);
-                if (key == "fact" && value == null && p.GetValueOrDefault("errors") is List<Dictionary<string, object?>> { Count: > 0 } rows)
+                if (!keys.Any(p.ContainsKey))
+                    return true;
+                foreach (string key in keys)
+                    if (p.ContainsKey(key))
+                        compact[key] = replacement ?? p[key];
+                string candidate = Render(compact);
+                if (Encoding.UTF8.GetByteCount(candidate) <= limit)
                 {
-                    value = ReportFact(rows[0]);
+                    rendered = candidate;
+                    return true;
                 }
-                if (value != null)
-                {
-                    compact[key] = value;
-                    string candidate = Render(compact);
-                    if (Encoding.UTF8.GetByteCount(candidate) <= limit)
-                    {
-                        rendered = candidate;
-                    }
-                    else
-                    {
-                        compact.Remove(key);
-                    }
-                }
+                foreach (string key in keys)
+                    compact.Remove(key);
+                return false;
             }
+
+            if (compactRun)
+            {
+                foreach (string key in new[] { "processTreeCompleted", "causes", "secondaryConditions", "warningDiagnostics",
+                    "maxWarningDiagnostics", "errorDiagnostics", "total", "passed", "failed", "skipped", "other", "code" })
+                    TryAdd([key]);
+                TryAdd(["counter", "summary", "rows"]);
+                if (!TryAdd(["location"]) && p.GetValueOrDefault("location") is string location)
+                    TryAdd(["location"], location[(Math.Max(location.LastIndexOf('/'), location.LastIndexOf('\\')) + 1)..]);
+                TryAdd(["report", "log"]);
+                TryAdd(["message"]);
+            }
+
+            if (p.GetValueOrDefault("fact") == null && p.GetValueOrDefault("errors") is List<Dictionary<string, object?>> { Count: > 0 } rows)
+            {
+                p = new(p)
+                {
+                    ["fact"] = ReportFact(rows[0])
+                };
+            }
+            if (p.GetValueOrDefault("fact") != null)
+                TryAdd(["fact"]);
+            if (p.GetValueOrDefault("nextCommand") != null)
+                TryAdd(["nextCommand"]);
         }
         Console.Write(rendered);
+    }
+
+    internal static string CompactText(Dictionary<string, object?> result)
+    {
+        string status = result["status"]?.ToString()?.ToUpperInvariant() ?? "";
+        var parts = new List<string> { status };
+        if (!result.ContainsKey("outputTruncated"))
+            parts.Add(result["outcome"]?.ToString() ?? "");
+        foreach (var (key, value) in result)
+        {
+            if (key is "status" or "outcome")
+                continue;
+            string formatted = value switch
+            {
+                string[] entries => string.Join(',', entries),
+                bool flag => flag ? "true" : "false",
+                _ => value?.ToString() ?? "null"
+            };
+            parts.Add($"{key}={formatted}");
+        }
+        return string.Join(' ', parts);
+    }
+
+    internal static Dictionary<string, object?> CompactRun(Dictionary<string, object?> full, string? reportEvidence = null)
+    {
+        var result = new Dictionary<string, object?>();
+        void Copy(params string[] keys)
+        {
+            foreach (string key in keys)
+                if (full.TryGetValue(key, out var value))
+                    result[key] = value;
+        }
+
+        Copy("status", "outcome", "exit");
+        if (full.GetValueOrDefault("outcome") is not string outcome)
+            return full;
+        var causes = full.GetValueOrDefault("causes") as string[] ?? [];
+        bool HasCause(string reason) => outcome == reason || causes.Contains(reason);
+        if (causes.Length > 1 || (causes.Length == 1 && causes[0] != outcome))
+            Copy("causes");
+        if (HasCause("timeout") || full.GetValueOrDefault("processTreeCompleted") is false)
+            Copy("processTreeCompleted");
+        Copy("condition", "secondaryConditions");
+        if (HasCause("diagnostics_exceeded"))
+            Copy("warningDiagnostics", "maxWarningDiagnostics");
+        if (HasCause("build_failed"))
+            Copy("errorDiagnostics");
+        if (HasCause("tests_failed"))
+            Copy("failed", "other");
+        if (HasCause("skipped_disallowed"))
+            Copy("skipped");
+        var issues = full.GetValueOrDefault("reportIssues") as List<Dictionary<string, object?>>;
+        if (outcome != "passed" && full.GetValueOrDefault("journalRecorded") is true)
+            Copy("runId");
+        else if (outcome != "passed")
+        {
+            static bool CanShowPath(string path) => path.Length is > 0 and <= 4096 &&
+                !path.Any(char.IsControl) && Redact(path) == path;
+            if (reportEvidence != null && CanShowPath(reportEvidence) && File.Exists(reportEvidence))
+                result["report"] = reportEvidence;
+            else if (full.GetValueOrDefault("log") is string log && CanShowPath(log) &&
+                full.GetValueOrDefault("condition") as string != "log_write_failed" &&
+                !(full.GetValueOrDefault("secondaryConditions") is string[] secondary && secondary.Contains("log_write_failed")) &&
+                File.Exists(log))
+                result["log"] = log;
+        }
+
+        if (HasCause("report_invalid") && issues is { Count: > 0 })
+        {
+            var issue = issues[0];
+            result["error"] = issue["error"];
+            if (issue.GetValueOrDefault("counterDifferences") is List<Dictionary<string, object?>> { Count: > 0 } counters)
+                foreach (string key in new[] { "counter", "summary", "rows" })
+                    result[key] = counters[0][key];
+        }
+
+        if (outcome == "passed")
+        {
+            Copy("total", "passed", "failed", "skipped", "other");
+            if (full.GetValueOrDefault("warningDiagnostics") is int warnings && warnings > 0)
+                Copy("warningDiagnostics");
+        }
+        var compilerItem = (full.GetValueOrDefault("items") as List<Dictionary<string, object?>>)?.FirstOrDefault();
+        bool hasCompilerItem = (HasCause("build_failed") || outcome == "diagnostics_exceeded") &&
+            compilerItem?.ContainsKey("code") == true;
+        if (hasCompilerItem && compilerItem != null)
+        {
+            result["code"] = compilerItem["code"];
+            if (compilerItem.GetValueOrDefault("location") is string location)
+            {
+                result["location"] = location;
+                if (Path.IsPathFullyQualified(location))
+                {
+                    try
+                    {
+                        result["location"] = Path.GetRelativePath(Environment.CurrentDirectory, location);
+                    }
+                    catch (ArgumentException) { }
+                }
+            }
+            if (outcome == "build_failed")
+                result["message"] = compilerItem["message"];
+        }
+        bool primaryCompilerFact = hasCompilerItem && outcome is "build_failed" or "diagnostics_exceeded";
+        if (outcome is not ("passed" or "skipped_disallowed") && !primaryCompilerFact &&
+            (outcome != "report_invalid" || issues is not { Count: > 0 }))
+        {
+            Copy("fact");
+        }
+        return result;
     }
 
     static long CountRecords(Dictionary<string, object?> p)
@@ -170,9 +309,11 @@ internal static partial class Output
     {
         if (p.ContainsKey("outputTruncated"))
         {
-            write(p["status"]!.ToString()!.ToUpperInvariant() + " " + Fields(p, "reason", "runId", "exit", "nativeExit", "condition", "reportVerification", "outputTruncated", "hiddenRecords"));
+            write(p["status"]!.ToString()!.ToUpperInvariant() + " " + Fields(p, "reason", "runId", "exit", "nativeExit", "condition", "reportVerification", "outputTruncated", "hiddenRecords", "code", "location"));
             if (p.TryGetValue("fact", out var fact))
                 write($"fact={fact}");
+            if (p.TryGetValue("message", out var message))
+                write($"message={message}");
             if (p.TryGetValue("nextCommand", out var next))
                 write($"Read attempt: {next}");
             return;
