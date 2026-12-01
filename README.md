@@ -254,8 +254,7 @@ the README at its [release tag](https://github.com/flyflippy-prog/dotcheck/tags)
 ```markdown
 ### dotcheck
 
-These instructions apply to dotcheck v1.2.0. Verify the installed version with
-`dotcheck --version -Json`.
+These instructions apply to dotcheck v1.2.0.
 
 - Use `dotcheck -Build -Project <project>` for bounded compiler diagnostics; it does not speed up compilation.
 - Use `dotcheck -Run -Project <tests.csproj> [-Filter <expression>]` for concise test execution; a separate preceding build is normally unnecessary.
