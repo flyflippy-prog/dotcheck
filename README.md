@@ -248,31 +248,34 @@ dotcheck's LICENSE and NOTICE. No separate .NET runtime installation is required
 
 ## Complete section to copy into AGENTS.md
 
-Copy the complete section below into the AGENTS.md of a project using dotcheck.
-The base instructions apply to v1.0.0; features marked v1.1.0+ require that
-version or a compatible later release.
+Copy this block into the project's `AGENTS.md`. For an older installation, use
+the README at its [release tag](https://github.com/flyflippy-prog/dotcheck/tags).
 
 ```markdown
 ### dotcheck
 
+These instructions apply to dotcheck v1.2.0. Verify the installed version with
+`dotcheck --version -Json`.
+
 - Use `dotcheck -Build -Project <project>` for bounded compiler diagnostics; it does not speed up compilation.
 - Use `dotcheck -Run -Project <tests.csproj> [-Filter <expression>]` for concise test execution; a separate preceding build is normally unnecessary.
+- Run Summary defaults to compact text. Use `-Full` for detailed text, `-Json` for full JSON, or `-Json -Compact` for compact JSON.
 - Reuse sufficient native results; do not repeat a run only to reformat its output.
-- Use `-NoBuild` / `-NoRestore` only when outputs and dependencies match current sources, Configuration, and Framework. With v1.1.0+, journal `-CheckReuse` compares known inputs and returns `unknown` for reuse eligibility when dependencies and build outputs are unverified.
+- Use `-NoBuild` / `-NoRestore` only when outputs and dependencies match current sources, Configuration, and Framework. Journal `-CheckReuse` compares known inputs and returns `unknown` for reuse eligibility when dependencies and build outputs are unverified.
 - Use `-FailOnSkipped` for mandatory gates; set `-MaxWarningDiagnostics 0` only when zero compiler warnings are required.
 - Read saved TRX with `dotcheck -Path <current-run.trx>` instead of rerunning tests or writing a custom TRX parser.
 - Modes: `-Mode Failed` for names; `Detail -Test <literal-substring>` for diagnostics; `Skipped`, `Slow`, and `RunErrors` for those specific questions.
 - `-Filter` selects tests to execute; `-Test` is a case-insensitive literal substring selecting diagnostic rows only. Diagnostic filters and modes never change overall health.
-- Bound rows and fields with `-Top` and `-MaxChars`. With v1.1.0+, use `-MaxOutputBytes` (minimum 1024 bytes including final newline) for a total UTF-8 stdout limit and check `outputTruncated` and `hiddenRecords`. Use `-StackLines` with Detail and `-Json` for processing.
-- With v1.2.0+ (`compactRun` capability), `-Run` defaults to compact Summary text. Use `-Full` for detailed text, `-Json` for full JSON, or `-Json -Compact` for compact JSON. Supply a journal for follow-up inspection of saved evidence.
+- Bound rows and fields with `-Top` and `-MaxChars`. Use `-MaxOutputBytes` (minimum 1024 bytes including final newline) for a total UTF-8 stdout limit and check `outputTruncated` and `hiddenRecords`. Use `-StackLines` with Detail and `-Json` for processing.
 - Use `-NotBefore <run-start>` when reading TRX to reject stale reports. Prefer exact current-run files. Path accepts separate array arguments and directories; recursion requires Recurse.
 - Preserve exit codes: reader 0/1/2 = healthy/failure/invalid; native nonzero exits are preserved; missing/empty/invalid TRX and unconfirmed runs must not count as success.
 - Choose `-TimeoutSeconds` and `-MaxLogMiB` for the gate; defaults are 600 seconds and 64 MiB. Timeout 124, output/diagnostic limit 125, and Ctrl+C 130 are not successful completion. More than 65,536 distinct compiler diagnostics returns condition=diagnostic_limit.
 - `processTreeCompleted=true` requires Job Object confirmation; false/null do not establish completed cleanup.
 - Use `-JournalPath <private-jsonl> -Reason <concrete-reason>` for execution evidence; new records carry a GUID runId.
-- With v1.1.0+, follow the failed run's `nextCommand` when available; for compact output use its saved `runId` and the same journal; otherwise read `dotcheck -RunId <id> -JournalPath <private-jsonl> -Mode Detail -Test <literal> -Top 1`. Inspection uses saved evidence without launching dotnet. `-LastRun` can select an unfinished attempt. A different agent needs the journal and access to TRX at recorded paths; a run ID is not a portable artifact.
-- Inspect `outcome`; with v1.1.0+, inspect `fact` and `causes` when present to distinguish native errors, invalid reports, failed tests, and policy rejections. Compare `nativeExit` with `exit`.
-- Inspection rechecks TRX freshness and preserves recorded failures. With v1.1.0+, check `reportIdentityVerification` to distinguish matched, changed or unknown content; it is separate from report health.
+- Inspect a journaled failure with its `nextCommand` when available or use `dotcheck -RunId <id> -JournalPath <private-jsonl>` with the returned `runId`. Add `-Mode Detail -Test <literal> -Top 1` for one failed test. Inspection uses saved evidence without launching dotnet. `-LastRun` can select an unfinished attempt. Keep the journal and the TRX accessible at their recorded paths.
+- If the compact response points to a TRX or log, use that evidence for follow-up.
+- Use `outcome`, `fact`, and `causes` when present to distinguish native errors, invalid reports, failed tests, and policy rejections. Compare `nativeExit` with `exit` in the full JSON.
+- Inspection rechecks TRX freshness and preserves recorded failures. Check `reportIdentityVerification` to distinguish matched, changed, or unknown content separately from report health.
 - Journal `-Mode Errors` / `Warnings` shows retained compiler rows; missing rows mean unavailable evidence, not zero errors/warnings.
 - Enable `-HeartbeatSeconds 60` only for long runs; stderr heartbeats show elapsed time, not actual progress or completion.
 - The worktree mutex immediately refuses competing dotcheck runs without queuing; it does not block independent native dotnet commands. Use `-LockRoot` for shared outputs.
@@ -284,6 +287,5 @@ version or a compatible later release.
 - `-Runner Auto` reads the nearest ancestor global.json. Actual MTP requires its TRX extension, filter support, and a separate runtime gate; simulator coverage is not proof.
 - The published Windows x64 executable needs neither PowerShell nor an installed .NET runtime; Build/Run need an appropriate SDK. Do not claim ARM64/Unix/AOT/MTP verification without their gates.
 - Use the verified installed command; if command resolution is uncertain, invoke its explicit executable path. Installation and PATH changes require user authorization. Open a new shell after registration.
-- With v1.1.0+, use `dotcheck --version -Json` to identify the executable and discover its capabilities. Releases that predate this command can be identified through the file's ProductVersion.
 - For manual upgrades, keep the previous executable in a separate directory. Use the installation method's removal commands; do not remove foreign commands or files.
 ```
