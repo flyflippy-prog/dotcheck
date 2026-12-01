@@ -19,7 +19,7 @@ $CandidateTool = (Resolve-Path -LiteralPath $CandidateTool).Path
 if (Test-Path -LiteralPath $OutputFile) { throw 'Choose a new output file; measurements are preserved' }
 $root = if ($FixtureRoot) { [IO.Path]::GetFullPath($FixtureRoot) } else { Join-Path ([IO.Path]::GetTempPath()) ('dotcheck-review-benchmark-' + [guid]::NewGuid().ToString('N')) }
 if (Test-Path -LiteralPath $root) { throw 'Fixture directory must be new' }
-[void](New-Item -ItemType Directory $root)
+[void][IO.Directory]::CreateDirectory($root)
 $large = Join-Path $root 'large.trx'
 $builder = [Text.StringBuilder]::new('<TestRun><Results>')
 foreach ($i in 1..10000) {
@@ -84,7 +84,7 @@ $payload = @{
     method='One warm-up per variant/workload, alternating measured launches and warm OS caches. Root PeakWorkingSet64 is sampled while alive about every 2 ms. Fast launches can have a timing result and a missing memory sample.'
     reference=@{ sha256=(Get-FileHash -LiteralPath $ReferenceTool).Hash; bytes=(Get-Item -LiteralPath $ReferenceTool).Length }
     candidate=@{ sha256=(Get-FileHash -LiteralPath $CandidateTool).Hash; bytes=(Get-Item -LiteralPath $CandidateTool).Length }
-    largeTrxBytes=(Get-Item $large).Length; journalBytes=(Get-Item $journal).Length; results=$results.ToArray()
+    largeTrxBytes=(Get-Item -LiteralPath $large).Length; journalBytes=(Get-Item -LiteralPath $journal).Length; results=$results.ToArray()
 }
 if ($AgentScenarios) {
     $payload.agent = & (Join-Path $PSScriptRoot 'agent-benchmark.ps1') -Tool $CandidateTool -Root $root -Repetitions $Repetitions -IncludeTokenInputs:$IncludeTokenInputs

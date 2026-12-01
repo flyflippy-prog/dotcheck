@@ -1,15 +1,12 @@
 # Benchmarks
 
-dotcheck is designed to help developers and coding agents retrieve sufficient
-build/test diagnostics without parsing a full console transcript or rerunning
-a test solely to retrieve saved details. It does not accelerate the compiler
-or guarantee a model token or cost reduction.
+The benchmark uses the published Windows x64 managed ZIPs for dotcheck v1.0.0
+and v1.1.0. It covers release comparisons, native diagnostic workflows,
+saved-evidence inspection and capped output.
 
-We are preparing reproducible measurements of the **published v1.1.0 Windows x64
-managed release**, with two distinct comparisons: version regression against
-v1.0.0 and a scripted native dotnet test + TRX inspection workflow.
+The measured dataset contains 21 pairs per scenario. The report includes
+diagnostic assertions, exact output bytes, literal token counts under two
+encodings, and sampled root memory. See the [report and sanitized JSON](../benchmarks/results/v1.1.0/README.md).
 
-The protocol, workloads, limitations and reproduction steps are in
-[benchmarks/](../benchmarks/README.md) and its [methodology](../benchmarks/methodology.md).
-No results for this protocol have been published yet. We will report results per
-scenario, including overhead, larger outputs and slower cases, where observed.
+The workloads are synthetic. Follow the [methodology](../benchmarks/methodology.md)
+and [reproduction instructions](../benchmarks/README.md) to repeat the run.

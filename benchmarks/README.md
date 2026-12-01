@@ -28,4 +28,4 @@ python .\tests\benchmark-summary.py $evidence --tokens "$evidence/o200k.json" --
 
 After reviewing a successful pilot, repeat with -Repetitions 21. Preserve failed
 runs privately and use new evidence directories. Publish reviewed numeric
-samples and allowlisted metadata under results/v1.1.0/.
+samples and allowlisted metadata. See the [v1.1.0 report and dataset](results/v1.1.0/README.md).

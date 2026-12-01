@@ -30,7 +30,7 @@ $corrupt = Join-Path $Root 'corrupt.trx'
 [IO.File]::WriteAllText($corrupt, '<TestRun>')
 $empty = Join-Path $Root 'empty-file.trx'
 [IO.File]::WriteAllText($empty, '')
-$tracked = @($journal, $saved[0], $failures) | Get-FileHash
+$tracked = foreach ($path in @($journal, $saved[0], $failures)) { Get-FileHash -LiteralPath $path }
 $cases = @(
     @{ name='saved-reread'; args=@('-Path',$failures,'-Json'); exit=1 },
     @{ name='journal-replay'; args=@('-LastRun','-JournalPath',$journal,'-Mode','Detail','-Test','ExplicitlySelectedFailure','-StackLines','20','-Json'); exit=1 },

@@ -94,6 +94,8 @@ class EvidenceTests(unittest.TestCase):
         report = self.summarize()
         self.assertNotIn("private", str(report))
         self.assertNotIn("tokenInputs", str(report))
+        for field in ("milliseconds", "totalMs", "stepMs"):
+            self.assertNotIn(field, str(report))
         self.assertEqual(len(report["diagnosticComparisons"]), 19)
         self.assertIsNone(report["versionComparison"][0]["metrics"]["peakRootBytes"]["candidate"]["median"])
 

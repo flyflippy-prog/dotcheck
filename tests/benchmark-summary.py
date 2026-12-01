@@ -167,7 +167,7 @@ def paired_results(index, cases, sides, n, metrics, field):
         rows = {side: [index[case, side, rep] for rep in range(1, n + 1)] for side in sides}
         result = {field: case, "samples": rows, "metrics": metrics_for(rows, sides, metrics)}
         if case in SAVED:
-            step_keys = ("stepMs", "stepStdoutBytes", "stepStderrBytes")
+            step_keys = ("stepStdoutBytes", "stepStderrBytes")
             step_keys += tuple("stepTokens_" + k.removeprefix("tokens_") for k in metrics if k.startswith("tokens_"))
             steps = 2 if case == "saved-investigation" else 1
             result["stepMetrics"] = [
@@ -277,9 +277,14 @@ def summarize(env, data, tokens, digest):
     versions = version_index(data, n)
     encodings = [attach_tokens(index | versions, t, digest) for t in tokens]
     require(len(set(encodings)) == len(encodings), "Duplicate token encoding")
-    metrics = ("bytes", "stdoutBytes", "stderrBytes", "inspectionBytes", "actions", "totalMs")
+    metrics = ("bytes", "stdoutBytes", "stderrBytes", "inspectionBytes", "actions")
     token_keys = tuple("tokens_" + e for e in encodings)
-    version_metrics = ("milliseconds", "peakRootBytes", "bytes", "stdoutBytes", "stderrBytes") + token_keys
+    version_metrics = ("peakRootBytes", "bytes", "stdoutBytes", "stderrBytes") + token_keys
+    for row in versions.values():
+        del row["milliseconds"]
+    for row in index.values():
+        del row["totalMs"]
+        row.pop("stepMs", None)
     output.update(protocolVersion=2, repetitions=n,
                   versionComparison=list(paired_results(versions, WORKLOADS, ("reference", "candidate"), n, version_metrics, "workload")),
                   diagnosticComparisons=list(paired_results(index, (*CASES, *SAVED), ("baseline", "wrapper"), n,

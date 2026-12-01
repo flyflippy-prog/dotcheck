@@ -13,7 +13,7 @@ and 1.1.0. Each comparison states what constitutes a sufficient diagnosis.
 | warnings | Native VSTest / dotcheck Run | CS1030 during a rebuild, threshold zero, and distinguish native success from policy rejection |
 | skipped | Same simulator / dotcheck Run with simulator | One valid skip and rejection by the no-skips policy |
 | counter-conflict | Same simulator with TRX read / dotcheck Run with simulator | Skipped counter differs from row count, so success cannot be established |
-| timeout | Native VSTest / dotcheck Run | Enforce a 3 s limit on a selected slow test; deadline origins differ |
+| timeout | Native VSTest / dotcheck Run | Enforce a 3 s limit on a selected slow test. Deadline origins differ. |
 | compile-error | Native VSTest / dotcheck Run | Nonzero exit, CS1525 and CompilerError.cs, no successful test verdict |
 | saved-reread | 1.0.0 / 1.1.0 | 10,000 rows, 100 failures, 9,900 passes, exit 1 |
 | journal-replay | 1.0.0 / 1.1.0 | Same journal and TRX, retained failed verdict, test, assertion and stack frame. 1.1.0 additionally confirms the report fingerprint. |
@@ -26,7 +26,7 @@ and 1.1.0. Each comparison states what constitutes a sufficient diagnosis.
 | budget-1024, budget-4096, budget-16384 | Uncapped 1.1.0 / capped 1.1.0 | Full response contains 100 details and exceeds cap. Capped response fits including newline, parses as JSON, preserves fail and exit 1, and accounts for hidden details. |
 
 The saved scenarios launch reader or journal inspection only. They check that the
-saved file hashes remain unchanged and report follow-up timings and byte counts
+saved file hashes remain unchanged and report follow-up byte and token counts
 separately. The budget experiments compare a complete diagnostic response with
 a smaller failure verdict. Losing the detail is part of the observed result.
 Version comparisons bundle the runtime shipped with each artifact.
@@ -60,10 +60,8 @@ OS, architecture, SDK, applicable runtime inventory, PowerShell, CPU, RAM,
 filesystem, power plan and AC status. It records before/after CPU load snapshots,
 which describe two observations and cannot establish sustained idle conditions.
 
-- Process wall time covers launch through capture drain. Baseline native trials
-  add explicit inspection time where applicable. Saved workflows also include
-  elapsed time across the steps and diagnostic validation. No metric isolates
-  wrapper overhead or estimates first-token latency.
+- Process and workflow durations are retained in private run evidence. The
+  public export omits timings at both the trial and step levels.
 - Byte counts use exact UTF-8 bytes from stdout and stderr plus the emitted
   inspection string when applicable. Explicit follow-up process streams are
   counted separately. No line-ending normalization is applied.
