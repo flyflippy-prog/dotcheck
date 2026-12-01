@@ -18,6 +18,7 @@ checkout clean. Run the tests and process the pilot evidence.
 
 ```powershell
 python -m pip install -r .\tests\benchmark-requirements.txt
+pwsh -NoProfile -File .\tests\benchmark-process-tests.ps1
 python .\tests\benchmark-summary-tests.py
 python -c "import tiktoken; [tiktoken.get_encoding(x) for x in ('o200k_base','cl100k_base')]"
 python .\tests\benchmark-tokens.py "$evidence/results.json" --encoding o200k_base --output "$evidence/o200k.json"

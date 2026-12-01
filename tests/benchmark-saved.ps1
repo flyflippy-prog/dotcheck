@@ -47,6 +47,7 @@ foreach ($cap in 1024,4096,16384) {
 }
 
 foreach ($case in $cases) {
+    Write-Host "Saved diagnostic comparison: $($case.name)"
     foreach ($rep in 0..$Repetitions) {
         $order = if ($rep % 2) { @('baseline','wrapper') } else { @('wrapper','baseline') }
         $position = 0
@@ -103,8 +104,8 @@ foreach ($case in $cases) {
                 scenario=$case.name; variant=$variant; repetition=$rep; orderPosition=$position
                 exit=$run.exit; diagnosticAssertionPassed=$true; hiddenRecords=$hidden
                 repeatedTestRuns=0; actions=$samples.Count; inspectionBytes=0
-                stdoutBytes=($samples.stdoutBytes | Measure-Object -Sum).Sum
-                stderrBytes=($samples.stderrBytes | Measure-Object -Sum).Sum
+                stdoutBytes=[long]($samples.stdoutBytes | Measure-Object -Sum).Sum
+                stderrBytes=[long]($samples.stderrBytes | Measure-Object -Sum).Sum
                 totalMs=$clock.Elapsed.TotalMilliseconds
                 stepStdoutBytes=@($samples.stdoutBytes); stepStderrBytes=@($samples.stderrBytes); stepMs=@($samples.elapsedMs)
             }

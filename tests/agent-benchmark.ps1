@@ -50,6 +50,7 @@ $oldCase = $env:DOTCHECK_SIM_CASE
 $oldFixture = $env:DOTCHECK_SIM_TRX_FIXTURE
 try {
     foreach ($case in $cases) {
+        Write-Host "Native diagnostic comparison: $($case.name)"
         $conflict = $case.name -eq 'counter-conflict'
         $syntheticSkip = $case.name -eq 'skipped'
         $warnings = $case.name -eq 'warnings'

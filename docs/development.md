@@ -56,9 +56,9 @@ synthetic inputs; results describe the measured environment, not compilation
 speed or a universal performance guarantee.
 Add `-AgentScenarios` to measure the candidate against `dotnet test -v:q` with
 TRX and PowerShell inspection. Build the Release Simulator first for the
-synthetic counter conflict and consistent skip. The JSON includes normalized UTF-8 output
-bytes, action counts, repeated test invocations, first useful latency and the
-measured process interval for each sample.
+synthetic counter conflict and consistent skip. The JSON includes exact UTF-8
+stream bytes, action counts, repeated test invocations, and measured process or
+workflow wall time for each sample.
 
 ### Reproduce a VSTest skip counter conflict
 

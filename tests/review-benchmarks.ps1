@@ -58,6 +58,7 @@ foreach ($workload in @(
     @{ name='reader10000'; arguments=@('-Path',$large,'-Json') },
     @{ name='journal1000'; arguments=@('-LastRun','-JournalPath',$journal,'-Json') }
 )) {
+    Write-Host "Version comparison: $($workload.name)"
     $samples = @{ reference=[Collections.Generic.List[object]]::new(); candidate=[Collections.Generic.List[object]]::new() }
     $null = Sample $ReferenceTool $workload 0 1
     $null = Sample $CandidateTool $workload 0 2
