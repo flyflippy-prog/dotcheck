@@ -8,7 +8,7 @@ treated as invalid, so automation cannot mistake unconfirmed test execution for 
 
 [Download v1.1.0](https://github.com/flyflippy-prog/dotcheck/releases/tag/v1.1.0) · [Quick start](#quick-start) · [CLI reference](docs/compatibility.md)
 
-[Usage](docs/usage.md) · [Installation](docs/installation.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Actions](https://github.com/flyflippy-prog/dotcheck/actions) · [Releases](https://github.com/flyflippy-prog/dotcheck/releases)
+[Usage](docs/usage.md) · [Benchmarks](docs/benchmarks.md) · [Installation](docs/installation.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Actions](https://github.com/flyflippy-prog/dotcheck/actions) · [Releases](https://github.com/flyflippy-prog/dotcheck/releases)
 
 ## Quick start
 

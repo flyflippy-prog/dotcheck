@@ -1,5 +1,5 @@
 #requires -Version 7.0
-param([string]$Tool, [string]$Root, [int]$Repetitions)
+param([string]$Tool, [string]$Root, [int]$Repetitions, [switch]$IncludeTokenInputs)
 $ErrorActionPreference = 'Stop'
 $sdk = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
 $simulator = Join-Path $PSScriptRoot 'Simulator/bin/Release/net10.0/dotnet.exe'
@@ -59,10 +59,15 @@ function Measure-Command([string]$Exe, [string[]]$Arguments, [string]$FirstPatte
             }
             if (!$read) { Start-Sleep -Milliseconds 2 }
         }
-        $bytes = 0L
-        foreach ($line in ($lines[0].ToArray() + $lines[1].ToArray())) { $bytes += [Text.Encoding]::UTF8.GetByteCount($line) + 1 }
+        # Preserve the measured LF-normalized representation, including one LF per read line.
+        $normalized = @(foreach ($stream in 0..1) {
+            if ($lines[$stream].Count -gt 0) { ($lines[$stream] -join "`n") + "`n" } else { '' }
+        })
+        $stdoutBytes = [Text.Encoding]::UTF8.GetByteCount($normalized[0])
+        $stderrBytes = [Text.Encoding]::UTF8.GetByteCount($normalized[1])
         return @{ exit=$process.ExitCode; terminated=$terminated; elapsedMs=$time.Elapsed.TotalMilliseconds; processMs=$exitAt
-            firstUsefulMs=$useful; bytes=$bytes; stdout=($lines[0] -join "`n"); stderr=($lines[1] -join "`n") }
+            firstUsefulMs=$useful; bytes=($stdoutBytes + $stderrBytes); stdoutBytes=$stdoutBytes; stderrBytes=$stderrBytes
+            stdout=$normalized[0]; stderr=$normalized[1] }
     } finally {
         if (!$process.HasExited) { $process.Kill($true); [void]$process.WaitForExit(5000) }
         $process.Dispose()
@@ -80,6 +85,19 @@ $cases = @(
     @{ name='timeout'; filter='GateTimeout'; outcome='timeout'; exit=124 }
 )
 $samples = [Collections.Generic.List[object]]::new()
+function Add-Sample([hashtable]$Sample, [hashtable]$Run, [string]$Inspection, [int]$Repeat, [int]$Position) {
+    if ($Repeat -eq 0) { return } # one excluded warm-up for each variant and case
+    $Sample.repetition = $Repeat
+    $Sample.orderPosition = $Position
+    $Sample.stdoutBytes = $Run.stdoutBytes
+    $Sample.stderrBytes = $Run.stderrBytes
+    $Sample.inspectionBytes = [Text.Encoding]::UTF8.GetByteCount($Inspection)
+    if ($Sample.bytes -ne ($Sample.stdoutBytes + $Sample.stderrBytes + $Sample.inspectionBytes)) { throw 'Output accounting mismatch' }
+    if ($IncludeTokenInputs) {
+        $Sample.tokenInputs = @{ stdout=$Run.stdout; stderr=$Run.stderr; inspection=$Inspection }
+    }
+    $samples.Add($Sample)
+}
 $oldPath = $env:PATH
 $oldCase = $env:DOTCHECK_SIM_CASE
 $oldFixture = $env:DOTCHECK_SIM_TRX_FIXTURE
@@ -93,9 +111,11 @@ try {
         $env:DOTCHECK_SIM_CASE = if ($conflict) { 'counterconflict' } elseif ($syntheticSkip) { 'skip' } else { $null }
         $env:DOTCHECK_SIM_TRX_FIXTURE = Join-Path $PSScriptRoot 'fixtures/agent/counter-conflict.trx'
         $filter = "FullyQualifiedName~$($case.filter)"
-        for ($rep = 1; $rep -le $Repetitions; $rep++) {
+        for ($rep = 0; $rep -le $Repetitions; $rep++) {
             $order = if ($rep % 2) { @('baseline','wrapper') } else { @('wrapper','baseline') }
+            $position = 0
             foreach ($variant in $order) {
+                $position++
                 $dir = Join-Path $Root "$($case.name)-$rep-$variant"
                 if ($warnings) { [IO.File]::SetLastWriteTimeUtc($warningsFile, [datetime]::UtcNow) }
                 if ($variant -eq 'wrapper') {
@@ -108,9 +128,12 @@ try {
                     if ($run.exit -ne $case.exit -or $value.outcome -ne $case.outcome) {
                         throw "Wrapper diagnosis for $($case.name) was $($value.outcome), exit=$($run.exit)"
                     }
-                    $samples.Add(@{ scenario=$case.name; variant=$variant; bytes=$run.bytes; actions=1; repeatedTestRuns=0
-                        firstUsefulMs=$run.firstUsefulMs; totalMs=$run.elapsedMs; childIntervalMs=1000*$value.nativeSeconds
-                        outsideChildIntervalMs=[math]::Max(0, $run.elapsedMs - 1000*$value.nativeSeconds) })
+                    if ($value.processTreeCompleted -ne $true -or $value.journalRecorded -ne $true) { throw "Wrapper evidence or process cleanup unconfirmed for $($case.name)" }
+                    $childMs = if ($null -ne $value.nativeSeconds) { 1000*$value.nativeSeconds }
+                    $outsideMs = if ($null -ne $childMs) { [math]::Max(0, $run.elapsedMs - $childMs) }
+                    Add-Sample @{ scenario=$case.name; variant=$variant; bytes=$run.bytes; actions=1; repeatedTestRuns=0
+                        firstUsefulMs=$run.firstUsefulMs; totalMs=$run.elapsedMs; childIntervalMs=$childMs
+                        outsideChildIntervalMs=$outsideMs; exit=$run.exit; outcome=$value.outcome } $run '' $rep $position
                     continue
                 }
 
@@ -121,6 +144,7 @@ try {
                 $run = Measure-Command $exe $args $pattern $(if ($timeout) { 3000 } else { 60000 })
                 $actions = 1
                 $extraBytes = 0
+                $inspection = ''
                 $readClock = [Diagnostics.Stopwatch]::StartNew()
                 if ($case.name -eq 'timeout') {
                     if (!$run.terminated) { throw 'Baseline timeout did not terminate the slow test' }
@@ -138,7 +162,8 @@ try {
                     $passed = @($trx.TestRun.Results.UnitTestResult | Where-Object outcome -eq 'Passed').Count
                     $skipped = @($trx.TestRun.Results.UnitTestResult | Where-Object outcome -in @('NotExecuted','Skipped')).Count
                     $summary = "nativeExit=$($run.exit) passed summary=$($counters.passed) rows=$passed notExecuted summary=$($counters.notExecuted) rows=$skipped"
-                    $extraBytes = [Text.Encoding]::UTF8.GetByteCount($summary) + 1
+                    $inspection = $summary + "`n"
+                    $extraBytes = [Text.Encoding]::UTF8.GetByteCount($inspection)
                     if ($run.exit -ne 0 -or ($conflict -and [int]$counters.notExecuted -eq $skipped) -or
                         (!$conflict -and ([int]$counters.notExecuted -ne $skipped -or [int]$counters.passed -ne $passed)) -or
                         ($case.name -eq 'skipped' -and $skipped -ne 1) -or ($case.name -eq 'green' -and $passed -ne 1) -or
@@ -148,9 +173,9 @@ try {
                 }
                 $readMs = $readClock.Elapsed.TotalMilliseconds
                 $first = if ($null -ne $run.firstUsefulMs) { $run.firstUsefulMs } else { $run.elapsedMs + $readMs }
-                $samples.Add(@{ scenario=$case.name; variant=$variant; bytes=$run.bytes+$extraBytes; actions=$actions; repeatedTestRuns=0
+                Add-Sample @{ scenario=$case.name; variant=$variant; bytes=$run.bytes+$extraBytes; actions=$actions; repeatedTestRuns=0
                     firstUsefulMs=$first; totalMs=$run.elapsedMs+$readMs; childIntervalMs=$run.processMs
-                    outsideChildIntervalMs=[math]::Max(0, $run.elapsedMs+$readMs-$run.processMs) })
+                    outsideChildIntervalMs=[math]::Max(0, $run.elapsedMs+$readMs-$run.processMs); exit=$run.exit; outcome=$case.outcome; externallyTerminated=$run.terminated } $run $inspection $rep $position
             }
         }
     }
@@ -160,6 +185,7 @@ try {
     $env:DOTCHECK_SIM_TRX_FIXTURE = $oldFixture
 }
 @{
-    method='Windows x64. Both variants use the same project, filter, build flags and matching prebuilt outputs. Warnings rebuild from restored dependencies. Counter conflict and a consistent skip use the same synthetic native simulator for both variants. The wrapper records a journal. One action is one CLI invocation or one explicit TRX read. UTF-8 byte counts normalize line endings to LF and cover both streams plus any baseline TRX summary. Time is sampled from the first sufficient assertion or JSON line, timeout enforcement, or after exit and any TRX read. The wrapper child interval includes owned process startup. Report parsing and journaling are outside it. The direct child interval is measured from process launch to exit detection.'
+    tokenInputsIncluded=[bool]$IncludeTokenInputs
+    method='One excluded warm-up per case and variant; measured launches alternate order. Windows x64. Both variants use the same project, filter, build flags and matching prebuilt outputs. Warnings rebuild from restored dependencies. Counter conflict and a consistent skip use the same synthetic native simulator for both variants. The wrapper records a journal. One action is one CLI invocation or one explicit TRX read. UTF-8 byte counts normalize line endings to LF and cover both streams plus any baseline TRX summary. Time is sampled from the first sufficient assertion or JSON line, timeout enforcement, or after exit and any TRX read. The wrapper child interval includes owned process startup. Report parsing and journaling are outside it. The direct child interval is measured from process launch to exit detection.'
     samples=$samples.ToArray()
 }

@@ -5,9 +5,12 @@ param(
     [Parameter(Mandatory)][string]$CandidateTool,
     [ValidateRange(3, 31)][int]$Repetitions = 7,
     [switch]$AgentScenarios,
+    [switch]$IncludeTokenInputs,
     [string]$OutputFile = (Join-Path $PSScriptRoot '../evidence/code-review-benchmarks.json')
 )
 $ErrorActionPreference = 'Stop'
+if ($Repetitions % 2 -eq 0) { throw 'Use an odd repetition count for the median' }
+if ($IncludeTokenInputs -and !$AgentScenarios) { throw 'Token inputs require -AgentScenarios' }
 $ReferenceTool = (Resolve-Path -LiteralPath $ReferenceTool).Path
 $CandidateTool = (Resolve-Path -LiteralPath $CandidateTool).Path
 if (Test-Path -LiteralPath $OutputFile) { throw 'Choose a new output file; measurements are preserved' }
@@ -88,7 +91,7 @@ $payload = @{
     largeTrxBytes=(Get-Item $large).Length; journalBytes=(Get-Item $journal).Length; results=$results.ToArray()
 }
 if ($AgentScenarios) {
-    $payload.agent = & (Join-Path $PSScriptRoot 'agent-benchmark.ps1') -Tool $CandidateTool -Root $root -Repetitions $Repetitions
+    $payload.agent = & (Join-Path $PSScriptRoot 'agent-benchmark.ps1') -Tool $CandidateTool -Root $root -Repetitions $Repetitions -IncludeTokenInputs:$IncludeTokenInputs
 }
 $outputPath = [IO.Path]::GetFullPath($OutputFile)
 [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($outputPath))

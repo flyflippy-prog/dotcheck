@@ -46,6 +46,10 @@ pwsh -NoProfile -File .\tests\mtp-smoke.ps1 -Tool '<published-dotcheck.exe>'
 Use matching outputs when passing NoBuild/NoRestore. Reuse saved TRX for diagnostic
 inspection. Keep raw logs, journals, and machine-specific evidence out of commits.
 
+For the public release benchmark protocol, see [Benchmarks](benchmarks.md) and
+[reproduction instructions](../benchmarks/README.md). The existing scripts remain
+available for engineering comparisons.
+
 For performance comparisons, `tests/review-benchmarks.ps1` accepts
 `-ReferenceTool` and `-CandidateTool`. It alternates launches over identical
 synthetic inputs; results describe the measured environment, not compilation
