@@ -5,6 +5,8 @@ $root=Join-Path ([IO.Path]::GetTempPath()) ('dotcheck-contract-'+[guid]::NewGuid
 $baseline=Join-Path $PSScriptRoot '../reference/powershell/dotcheck.ps1';$sim=Join-Path $PSScriptRoot 'Simulator/bin/Release/net10.0/dotnet.exe'
 $oldPath=$env:PATH;$oldMode=$env:DOTCHECK_SIM_CASE;$ps=(Get-Process -Id $PID).Path
 $oldLaunchFile=$env:DOTCHECK_SIM_LAUNCH_FILE
+$oldCounterFixture=$env:DOTCHECK_SIM_TRX_FIXTURE
+$oldFinishJournal=$env:DOTCHECK_SIM_FINISH_JOURNAL
 $evidence=[Collections.Generic.List[object]]::new();$checks=0
 function Compare-Contract([string]$Name,[string[]]$Arguments,[int]$Before,[int]$After){
     # pwsh -File cannot marshal a String[] whose first element resembles a parameter.
@@ -34,7 +36,6 @@ try{
     $journal = Join-Path $root 'private жур нал''s.jsonl'
     $launches = Join-Path $root 'launches'
     $env:DOTCHECK_SIM_LAUNCH_FILE = $launches
-    Set-Alias -Name dotcheck -Value $Tool -Scope Local
     foreach ($case in @(
         @{name='warnpass'; exit=1; native=0; outcome='diagnostics_exceeded'; extra=@('-MaxWarningDiagnostics','0')},
         @{name='skip'; exit=1; native=0; outcome='skipped_disallowed'; extra=@('-FailOnSkipped')},
@@ -57,7 +58,8 @@ try{
                 $initial.nextCommand -match '-Mode Detail -Test') 'multiline failure is redacted before replay and rendering'
         }
         $launchCount = @(Get-Content -LiteralPath $launches).Count
-        $text = & ([scriptblock]::Create($initial.nextCommand))
+        Assert ($initial.nextCommand.Contains("'" + $journal.Replace("'", "''") + "'")) "replay command quotes journal $($case.name)"
+        $text = & $Tool -RunId $initial.runId -JournalPath $journal
         Assert ($LASTEXITCODE -eq $case.exit -and ($text -join "`n") -match [regex]::Escape($initial.runId) -and
             ($text -join "`n") -match "outcome=$($case.outcome)" -and @(Get-Content -LiteralPath $launches).Count -eq $launchCount) "replay command, quoted path and no rerun $($case.name)"
         $saved = & $Tool -RunId $initial.runId -JournalPath $journal -Json | ConvertFrom-Json
@@ -69,6 +71,80 @@ try{
         $text = & $Tool @arguments -Full
         Assert ($LASTEXITCODE -eq $case.exit -and $text[0] -match "outcome=$($case.outcome).*runId=" -and
             $text[1] -match '^fact=' -and ($case.exit -eq $case.native -or $text[0] -match "nativeExit=$($case.native)")) "first text $($case.name)"
+    }
+
+    $env:DOTCHECK_SIM_TRX_FIXTURE = Join-Path $PSScriptRoot 'fixtures/agent/counter-conflict.trx'
+    $compactDir = Join-Path $root 'compact reports'
+    foreach ($case in @(
+        @{name='testfail'; exit=1; outcome='tests_failed'; extra=@(); matched=$true},
+        @{name='skip'; exit=1; outcome='skipped_disallowed'; extra=@('-FailOnSkipped'); matched=$true},
+        @{name='timeout'; exit=124; outcome='timeout'; extra=@('-TimeoutSeconds','1'); matched=$false},
+        @{name='counterconflict'; exit=2; outcome='report_invalid'; extra=@(); matched=$false}
+    )) {
+        foreach ($json in @($false, $true)) {
+            $env:DOTCHECK_SIM_CASE = $case.name
+            $argv = @('-Run','-Project',$project,'-ResultsDirectory',$compactDir,'-JournalPath',$journal,'-Reason','compact replay') + $case.extra
+            if ($json) { $argv += @('-Json','-Compact') }
+            $response = & $Tool @argv
+            $actualExit = $LASTEXITCODE
+            $runId = if ($json) { ($response | ConvertFrom-Json).runId } else { [regex]::Match($response, 'runId=([a-f0-9-]{36})').Groups[1].Value }
+            Assert ($actualExit -eq $case.exit -and $runId) "compact replay ID $($case.name) json=$json"
+            $env:DOTCHECK_SIM_CASE = 'trxpass'
+            $newer = & $Tool -Run -Project $project -ResultsDirectory $compactDir -JournalPath $journal -Reason newer -Json | ConvertFrom-Json
+            Assert ($LASTEXITCODE -eq 0 -and $newer.runId -ne $runId) 'newer journal entry'
+            $launchCount = @(Get-Content -LiteralPath $launches).Count
+            $detail = if ($case.name -eq 'testfail') { @('-Mode','Detail','-Test','Synthetic.Native','-StackLines','3') } else { @() }
+            $saved = & $Tool -RunId $runId -JournalPath $journal -Json @detail | ConvertFrom-Json
+            Assert ($LASTEXITCODE -eq $case.exit -and $saved.runId -eq $runId -and $saved.outcome -eq $case.outcome -and
+                $saved.recordedExit -eq $case.exit -and (!$case.matched -or $saved.reportIdentityVerification -eq 'matched') -and
+                @(Get-Content -LiteralPath $launches).Count -eq $launchCount) "replay exact compact launch $($case.name) json=$json"
+            if ($case.name -eq 'testfail') {
+                Assert ($saved.inspection.items[0].stack -match 'at Synthetic.Native') 'compact replay retrieves saved stack'
+            }
+        }
+    }
+
+    $env:DOTCHECK_SIM_CASE = 'compactcompiler'
+    foreach ($json in @($false, $true)) {
+        $output = Join-Path $root "compact-capped-$json.txt"
+        $argv = @('-Run','-Project',$project,'-ResultsDirectory',$compactDir,'-MaxWarningDiagnostics','0','-MaxChars','4096','-MaxOutputBytes','1024')
+        if ($json) { $argv += @('-Json','-Compact') }
+        $previousReports = @(Get-ChildItem -LiteralPath $compactDir -Filter '*.trx').FullName
+        & $Tool @argv > $output
+        $actualExit = $LASTEXITCODE
+        $created = @(Get-ChildItem -LiteralPath $compactDir -Filter '*.trx' | Where-Object FullName -NotIn $previousReports)
+        $bytes = [IO.File]::ReadAllBytes($output)
+        $text = [Text.UTF8Encoding]::new($false,$true).GetString($bytes)
+        Assert ($actualExit -eq 2 -and $bytes.Length -le 1024 -and $created.Count -eq 1) "compact compiler exit and UTF-8 limit json=$json"
+        if ($json) {
+            $value = $text | ConvertFrom-Json
+            Assert ($value.outputTruncated -and $value.exit -eq 2 -and $value.code -eq 'CS1525' -and
+                $value.location -eq 'src/services/Options.cs(15,2)' -and $value.warningDiagnostics -eq 1 -and
+                $value.maxWarningDiagnostics -eq 0 -and $value.counter -eq 'notExecuted' -and $value.summary -eq 0 -and
+                $value.rows -eq 1 -and 'report_invalid' -in $value.causes -and $value.report -eq $created[0].FullName -and
+                !$value.runId) 'capped JSON retains facts and current report'
+        } else {
+            Assert ($text -match 'outputTruncated=true' -and $text -match 'code=CS1525' -and
+                $text -match 'location=src/services/Options.cs\(15,2\)' -and $text -match 'warningDiagnostics=1' -and
+                $text -match 'maxWarningDiagnostics=0' -and $text -match 'counter=notExecuted summary=0 rows=1' -and
+                $text -match 'report_invalid' -and $text.Contains("report=$($created[0].FullName)")) 'capped text retains facts and report'
+        }
+    }
+
+    $env:DOTCHECK_SIM_CASE = 'compilerzero'
+    $log = Join-Path $root 'compact raw.log'
+    $value = & $Tool -Run -Project $project -ResultsDirectory $compactDir -LogPath $log -Json -Compact | ConvertFrom-Json
+    Assert ($LASTEXITCODE -eq 2 -and $value.log -eq $log -and [IO.File]::Exists($log) -and !$value.report) 'compact identifies log when report is absent'
+
+    $env:DOTCHECK_SIM_CASE = 'finishjournalfailure'
+    $failedJournal = Join-Path $root 'finish-failure.jsonl'
+    $env:DOTCHECK_SIM_FINISH_JOURNAL = $failedJournal
+    try {
+        $value = & $Tool -Run -Project $project -ResultsDirectory $compactDir -JournalPath $failedJournal -Reason failure -Json -Compact | ConvertFrom-Json
+        Assert ($LASTEXITCODE -eq 2 -and $value.condition -eq 'journal_write_failed' -and !$value.runId -and
+            [IO.File]::Exists($value.report) -and @(Get-Content -LiteralPath $failedJournal).Count -eq 1) 'failed journal finish retains report without replay ID'
+    } finally {
+        if (Test-Path -LiteralPath $failedJournal -PathType Leaf) { (Get-Item -LiteralPath $failedJournal).IsReadOnly = $false }
     }
 
     $env:DOTCHECK_SIM_CASE = 'manywarnings'
@@ -116,4 +192,4 @@ try{
     Assert ($LASTEXITCODE -eq 0 -and $view.reportIdentityVerification -eq 'changed') 'changed report is distinct from report health'
     $evidence|ConvertTo-Json -Depth 20|Set-Content (Join-Path $root 'before-after.json')
     "PASS contractChecks=$checks evidence=$root"
-}finally{$env:PATH=$oldPath;$env:DOTCHECK_SIM_CASE=$oldMode;$env:DOTCHECK_SIM_LAUNCH_FILE=$oldLaunchFile}
+}finally{$env:PATH=$oldPath;$env:DOTCHECK_SIM_CASE=$oldMode;$env:DOTCHECK_SIM_LAUNCH_FILE=$oldLaunchFile;$env:DOTCHECK_SIM_TRX_FIXTURE=$oldCounterFixture;$env:DOTCHECK_SIM_FINISH_JOURNAL=$oldFinishJournal}

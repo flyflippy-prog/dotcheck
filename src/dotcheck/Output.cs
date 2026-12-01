@@ -93,7 +93,7 @@ internal static partial class Output
                 return Json(result) + Environment.NewLine;
             }
 
-            if (compactRun && !result.ContainsKey("outputTruncated"))
+            if (compactRun)
                 return CompactText(result) + Environment.NewLine;
 
             using var writer = new StringWriter();
@@ -135,30 +135,47 @@ internal static partial class Output
             }
 
             rendered = Render(compact);
-            var optionalKeys = compactRun
-                ? new[] { "code", "location", "fact", "message", "nextCommand" }
-                : new[] { "fact", "nextCommand" };
-            foreach (string key in optionalKeys)
+            bool TryAdd(string[] keys, object? replacement = null)
             {
-                object? value = p.GetValueOrDefault(key);
-                if (key == "fact" && value == null && p.GetValueOrDefault("errors") is List<Dictionary<string, object?>> { Count: > 0 } rows)
+                if (!keys.Any(p.ContainsKey))
+                    return true;
+                foreach (string key in keys)
+                    if (p.ContainsKey(key))
+                        compact[key] = replacement ?? p[key];
+                string candidate = Render(compact);
+                if (Encoding.UTF8.GetByteCount(candidate) <= limit)
                 {
-                    value = ReportFact(rows[0]);
+                    rendered = candidate;
+                    return true;
                 }
-                if (value != null)
-                {
-                    compact[key] = value;
-                    string candidate = Render(compact);
-                    if (Encoding.UTF8.GetByteCount(candidate) <= limit)
-                    {
-                        rendered = candidate;
-                    }
-                    else
-                    {
-                        compact.Remove(key);
-                    }
-                }
+                foreach (string key in keys)
+                    compact.Remove(key);
+                return false;
             }
+
+            if (compactRun)
+            {
+                foreach (string key in new[] { "processTreeCompleted", "causes", "secondaryConditions", "warningDiagnostics",
+                    "maxWarningDiagnostics", "errorDiagnostics", "total", "passed", "failed", "skipped", "other", "code" })
+                    TryAdd([key]);
+                TryAdd(["counter", "summary", "rows"]);
+                if (!TryAdd(["location"]) && p.GetValueOrDefault("location") is string location)
+                    TryAdd(["location"], location[(Math.Max(location.LastIndexOf('/'), location.LastIndexOf('\\')) + 1)..]);
+                TryAdd(["report", "log"]);
+                TryAdd(["message"]);
+            }
+
+            if (p.GetValueOrDefault("fact") == null && p.GetValueOrDefault("errors") is List<Dictionary<string, object?>> { Count: > 0 } rows)
+            {
+                p = new(p)
+                {
+                    ["fact"] = ReportFact(rows[0])
+                };
+            }
+            if (p.GetValueOrDefault("fact") != null)
+                TryAdd(["fact"]);
+            if (p.GetValueOrDefault("nextCommand") != null)
+                TryAdd(["nextCommand"]);
         }
         Console.Write(rendered);
     }
@@ -166,16 +183,18 @@ internal static partial class Output
     internal static string CompactText(Dictionary<string, object?> result)
     {
         string status = result["status"]?.ToString()?.ToUpperInvariant() ?? "";
-        var parts = new List<string> { status, result["outcome"]?.ToString() ?? "" };
+        var parts = new List<string> { status };
+        if (!result.ContainsKey("outputTruncated"))
+            parts.Add(result["outcome"]?.ToString() ?? "");
         foreach (var (key, value) in result)
         {
-            if (key is "status" or "outcome" || value is null)
+            if (key is "status" or "outcome")
                 continue;
             string formatted = value switch
             {
                 string[] entries => string.Join(',', entries),
                 bool flag => flag ? "true" : "false",
-                _ => value.ToString() ?? ""
+                _ => value?.ToString() ?? "null"
             };
             parts.Add($"{key}={formatted}");
         }
@@ -195,62 +214,84 @@ internal static partial class Output
         Copy("status", "outcome", "exit");
         if (full.GetValueOrDefault("outcome") is not string outcome)
             return full;
-        if (full.GetValueOrDefault("causes") is string[] { Length: > 1 })
+        var causes = full.GetValueOrDefault("causes") as string[] ?? [];
+        bool HasCause(string reason) => outcome == reason || causes.Contains(reason);
+        if (causes.Length > 1 || (causes.Length == 1 && causes[0] != outcome))
             Copy("causes");
-        if (outcome != "timeout" && full.GetValueOrDefault("processTreeCompleted") is false)
+        if (HasCause("timeout") || full.GetValueOrDefault("processTreeCompleted") is false)
             Copy("processTreeCompleted");
-        Copy("secondaryConditions");
+        Copy("condition", "secondaryConditions");
+        if (HasCause("diagnostics_exceeded"))
+            Copy("warningDiagnostics", "maxWarningDiagnostics");
+        if (HasCause("build_failed"))
+            Copy("errorDiagnostics");
+        if (HasCause("tests_failed"))
+            Copy("failed", "other");
+        if (HasCause("skipped_disallowed"))
+            Copy("skipped");
+        var issues = full.GetValueOrDefault("reportIssues") as List<Dictionary<string, object?>>;
         if (outcome != "passed" && full.GetValueOrDefault("journalRecorded") is true)
             Copy("runId");
-
-        switch (outcome)
+        else if (outcome != "passed")
         {
-            case "passed":
-                Copy("total", "passed", "failed", "skipped", "other");
-                if (full.GetValueOrDefault("warningDiagnostics") is int warnings && warnings > 0)
-                    Copy("warningDiagnostics");
-                break;
-            case "skipped_disallowed":
-                Copy("skipped");
-                break;
-            case "timeout":
-                Copy("processTreeCompleted", "fact");
-                break;
-            case "report_invalid":
-                if (full.GetValueOrDefault("reportIssues") is List<Dictionary<string, object?>> { Count: > 0 } issues)
+            static bool CanShowPath(string path) => path.Length is > 0 and <= 4096 &&
+                !path.Any(char.IsControl) && Redact(path) == path;
+            var reports = full.GetValueOrDefault("reports") as string[] ?? [];
+            var issuePath = issues?.FirstOrDefault()?.GetValueOrDefault("reportPath") as string;
+            var items = full.GetValueOrDefault("items") as List<Dictionary<string, object?>>;
+            var failedReport = items?.FirstOrDefault()?.GetValueOrDefault("report") as string;
+            var report = reports.FirstOrDefault(path => CanShowPath(path) &&
+                (path == issuePath || Path.GetFileName(path) == failedReport)) ?? reports.FirstOrDefault(CanShowPath);
+            if (report != null)
+                result["report"] = report;
+            else if (full.GetValueOrDefault("log") is string log && CanShowPath(log) &&
+                full.GetValueOrDefault("condition") as string != "log_write_failed" &&
+                !(full.GetValueOrDefault("secondaryConditions") is string[] secondary && secondary.Contains("log_write_failed")) &&
+                File.Exists(log))
+                result["log"] = log;
+        }
+
+        if (HasCause("report_invalid") && issues is { Count: > 0 })
+        {
+            var issue = issues[0];
+            result["error"] = issue["error"];
+            if (issue.GetValueOrDefault("counterDifferences") is List<Dictionary<string, object?>> { Count: > 0 } counters)
+                foreach (string key in new[] { "counter", "summary", "rows" })
+                    result[key] = counters[0][key];
+        }
+
+        if (outcome == "passed")
+        {
+            Copy("total", "passed", "failed", "skipped", "other");
+            if (full.GetValueOrDefault("warningDiagnostics") is int warnings && warnings > 0)
+                Copy("warningDiagnostics");
+        }
+        var compilerItem = (full.GetValueOrDefault("items") as List<Dictionary<string, object?>>)?.FirstOrDefault();
+        bool hasCompilerItem = (HasCause("build_failed") || outcome == "diagnostics_exceeded") &&
+            compilerItem?.ContainsKey("code") == true;
+        if (hasCompilerItem && compilerItem != null)
+        {
+            result["code"] = compilerItem["code"];
+            if (compilerItem.GetValueOrDefault("location") is string location)
+            {
+                result["location"] = location;
+                if (Path.IsPathFullyQualified(location))
                 {
-                    var issue = issues[0];
-                    result["error"] = issue["error"];
-                    if (issue.GetValueOrDefault("counterDifferences") is List<Dictionary<string, object?>> { Count: > 0 } counters)
+                    try
                     {
-                        var counter = counters[0];
-                        result["counter"] = counter["counter"];
-                        result["summary"] = counter["summary"];
-                        result["rows"] = counter["rows"];
+                        result["location"] = Path.GetRelativePath(Environment.CurrentDirectory, location);
                     }
+                    catch (ArgumentException) { }
                 }
-                else
-                {
-                    Copy("fact");
-                }
-                break;
-            default:
-                Copy("failed", "warningDiagnostics", "maxWarningDiagnostics", "errorDiagnostics", "condition");
-                if (full.GetValueOrDefault("items") is List<Dictionary<string, object?>> { Count: > 0 } items &&
-                    (outcome is "build_failed" or "diagnostics_exceeded") && items[0].ContainsKey("code"))
-                {
-                    var item = items[0];
-                    result["code"] = item["code"];
-                    if (item.GetValueOrDefault("location") is string location)
-                        result["location"] = location[(Math.Max(location.LastIndexOf('/'), location.LastIndexOf('\\')) + 1)..];
-                    if (outcome == "build_failed")
-                        result["message"] = item["message"];
-                }
-                else
-                {
-                    Copy("fact");
-                }
-                break;
+            }
+            if (outcome == "build_failed")
+                result["message"] = compilerItem["message"];
+        }
+        bool primaryCompilerFact = hasCompilerItem && outcome is "build_failed" or "diagnostics_exceeded";
+        if (outcome is not ("passed" or "skipped_disallowed") && !primaryCompilerFact &&
+            (outcome != "report_invalid" || issues is not { Count: > 0 }))
+        {
+            Copy("fact");
         }
         return result;
     }

@@ -31,7 +31,7 @@ var compactSource = new Dictionary<string, object?>
     ["exit"] = 1,
     ["items"] = new List<Dictionary<string, object?>> { new()
     {
-        ["code"] = "CS1525", ["location"] = @"C:\synthetic\Test.cs(5,2)", ["message"] = "invalid expression"
+        ["code"] = "CS1525", ["location"] = Path.GetFullPath(@"synthetic\Test.cs(5,2)"), ["message"] = "invalid expression"
     } },
     ["journalRecorded"] = true,
     ["runId"] = "synthetic-run",
@@ -40,10 +40,10 @@ var compactSource = new Dictionary<string, object?>
 };
 var compactResult = Output.CompactRun(compactSource);
 Check(Equals(compactResult["exit"], 1) && Equals(compactResult["code"], "CS1525") &&
-    Equals(compactResult["location"], "Test.cs(5,2)") && Equals(compactResult["runId"], "synthetic-run") &&
+    Equals(compactResult["location"], @"synthetic\Test.cs(5,2)") && Equals(compactResult["runId"], "synthetic-run") &&
     !compactResult.ContainsKey("provenance") && compactSource.ContainsKey("provenance"), "compact compiler evidence and projection isolation");
 Check(Output.CompactText(compactResult).StartsWith("FAIL build_failed exit=1 ", StringComparison.Ordinal) &&
-    Output.CompactText(compactResult).Contains("code=CS1525 location=Test.cs(5,2)", StringComparison.Ordinal),
+    Output.CompactText(compactResult).Contains(@"code=CS1525 location=synthetic\Test.cs(5,2)", StringComparison.Ordinal),
     "compact text renders the same diagnostic");
 var compactSuccess = new Dictionary<string, object?> { ["outcome"] = "passed", ["warningDiagnostics"] = 1 };
 Check(Equals(Output.CompactRun(compactSuccess)["warningDiagnostics"], 1), "compact success retains warnings");
@@ -62,6 +62,19 @@ foreach (string outcome in new[] { "skipped_disallowed", "timeout", "report_inva
     Check(!Output.CompactRun(failure).ContainsKey("runId"), $"compact skips unsaved ID for {outcome}");
 }
 ((List<Dictionary<string, object?>>)compactSource["items"]!)[0]["message"] = new string('界', 1200);
+compactSource["causes"] = new[] { "build_failed", "report_invalid", "diagnostics_exceeded" };
+compactSource["secondaryConditions"] = new[] { "process_tree_unfinished" };
+compactSource["processTreeCompleted"] = false;
+compactSource["warningDiagnostics"] = 2;
+compactSource["maxWarningDiagnostics"] = 0;
+compactSource["reportIssues"] = new List<Dictionary<string, object?>>() { new()
+{
+    ["error"] = "counter_result_mismatch",
+    ["counterDifferences"] = new List<Dictionary<string, object?>>() { new()
+    {
+        ["counter"] = "notExecuted", ["summary"] = 0, ["rows"] = 1
+    } }
+} };
 foreach (var (options, json) in new[]
 {
     (Opt("-Run", "-MaxOutputBytes", "1024"), false),
@@ -86,15 +99,27 @@ foreach (var (options, json) in new[]
         using var document = JsonDocument.Parse(response);
         var fields = document.RootElement;
         Check(fields.GetProperty("outputTruncated").GetBoolean() && fields.GetProperty("exit").GetInt32() == 1 &&
-            fields.GetProperty("code").GetString() == "CS1525" && fields.GetProperty("location").GetString() == "Test.cs(5,2)" &&
+            fields.GetProperty("code").GetString() == "CS1525" && fields.GetProperty("location").GetString() == @"synthetic\Test.cs(5,2)" &&
             !fields.TryGetProperty("message", out _), "capped compact JSON retains compiler code and location");
+        Check(fields.GetProperty("hiddenRecords").GetInt64() == 2 && !fields.GetProperty("processTreeCompleted").GetBoolean() &&
+            fields.GetProperty("causes").GetArrayLength() == 3 && fields.GetProperty("secondaryConditions").GetArrayLength() == 1 &&
+            fields.GetProperty("warningDiagnostics").GetInt32() == 2 && fields.GetProperty("maxWarningDiagnostics").GetInt32() == 0 &&
+            fields.GetProperty("counter").GetString() == "notExecuted" && fields.GetProperty("summary").GetInt32() == 0 &&
+            fields.GetProperty("rows").GetInt32() == 1, "capped compact JSON retains short facts");
     }
     else
     {
         Check(response.Contains("exit=1", StringComparison.Ordinal) &&
-            response.Contains("outputTruncated=True", StringComparison.Ordinal) &&
-            response.Contains("code=CS1525 location=Test.cs(5,2)", StringComparison.Ordinal) &&
+            response.Contains("outputTruncated=true", StringComparison.Ordinal) &&
+            response.Contains(@"location=synthetic\Test.cs(5,2)", StringComparison.Ordinal) &&
+            response.Contains("code=CS1525", StringComparison.Ordinal) &&
             !response.Contains("message=", StringComparison.Ordinal), "capped compact text retains compiler code and location");
+        Check(response.Contains("hiddenRecords=2", StringComparison.Ordinal) &&
+            response.Contains("processTreeCompleted=false", StringComparison.Ordinal) &&
+            response.Contains("causes=build_failed,report_invalid,diagnostics_exceeded", StringComparison.Ordinal) &&
+            response.Contains("secondaryConditions=process_tree_unfinished", StringComparison.Ordinal) &&
+            response.Contains("warningDiagnostics=2 maxWarningDiagnostics=0", StringComparison.Ordinal) &&
+            response.Contains("counter=notExecuted summary=0 rows=1", StringComparison.Ordinal), "capped compact text retains short facts");
     }
 }
 ReportResult Read(string file, params string[] extra) => new ReportReader(Opt(new[] { "-Path", Path.Combine(fixture, file) }.Concat(extra).ToArray())).Read();

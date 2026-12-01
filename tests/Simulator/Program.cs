@@ -45,6 +45,20 @@ if (mode == "diagnosticflood")
     return 0;
 }
 if (mode == "signed") return -7;
+if (mode == "timeout") { Thread.Sleep(30000); return 0; }
+if (mode == "finishjournalfailure")
+{
+    string journal = Environment.GetEnvironmentVariable("DOTCHECK_SIM_FINISH_JOURNAL")!;
+    File.SetAttributes(journal, File.GetAttributes(journal) | FileAttributes.ReadOnly);
+    mode = "trxpass";
+}
+if (mode == "compactcompiler")
+{
+    Console.OutputEncoding = System.Text.Encoding.UTF8;
+    Console.WriteLine($"src/services/Options.cs(15,2): error CS1525: {new string('界', 1200)}");
+    Console.WriteLine("src/infrastructure/Options.cs(15,2): warning CS0001: synthetic warning");
+    mode = "counterconflict";
+}
 if (mode == "warning") { Console.WriteLine("file.cs(1,2): warning CS0001: password=synthetic-private warning"); return 0; }
 if (mode == "manywarnings")
 {

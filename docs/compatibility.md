@@ -25,6 +25,8 @@ previous detailed text. `-Json` emits the full JSON contract and adding
 Other modes keep their detailed output. Journal inspection can retrieve more
 evidence from the same journal. Failure summaries include a run ID when the
 journal record was saved. Successful summaries include nonzero warning counts.
+Without a saved journal record, a failure summary can include one report from
+the current invocation or an available log path for follow-up inspection.
 
 Stdout is UTF-8. When `-MaxOutputBytes` would be exceeded, text or JSON is
 re-rendered with the verdict, reason and run ID when available. `hiddenRecords`
@@ -32,8 +34,10 @@ counts omitted listing rows, report paths, error entries, captured diagnostic
 lines and help lines, including rows already omitted by `Top`. Counts can include
 parallel representations of the same evidence. The final newline counts toward
 the limit. The limit affects stdout only and preserves the exit code.
-For compact compiler diagnostics, the code and location are considered before
-the longer message.
+Compact responses prioritize process state, causes, diagnostic counts, counter
+differences and compiler location before long messages. Compiler locations
+retain their directories where possible. A diagnostic row whose full contents
+were omitted counts as hidden even if some of its fields fit.
 
 Reader exits are 0/1/2 for healthy/failure/invalid. Missing or invalid reports,
 aborted runs, and run-level errors cannot establish success. Timeout,
