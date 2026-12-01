@@ -4,7 +4,9 @@ param([string]$OutputDirectory, [switch]$ReusePublish)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot
 $project = Join-Path $repo 'src/dotcheck/dotcheck.csproj'
-$version = ([xml](Get-Content -LiteralPath $project -Raw)).Project.PropertyGroup.Version
+$properties = ([xml](Get-Content -LiteralPath $project -Raw)).Project.PropertyGroup
+$version = $properties.Version
+$framework = $properties.TargetFramework
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a three-part project version' }
 if (-not $OutputDirectory) { $OutputDirectory = "artifacts/dotcheck-$version-win-x64" }
 $output = [IO.Path]::GetFullPath((Join-Path $repo $OutputDirectory))
@@ -24,9 +26,15 @@ if ([Diagnostics.FileVersionInfo]::GetVersionInfo($exe).FileVersion -ne "$versio
 if (Test-Path -LiteralPath (Join-Path $output 'evidence')) {
     throw 'Output contains local evidence; choose a fresh output directory'
 }
-$runtimeConfig = Get-Content (Join-Path $repo 'src/dotcheck/bin/Release/net10.0/win-x64/dotcheck.runtimeconfig.json') -Raw | ConvertFrom-Json
+$runtimeConfig = Get-Content (Join-Path $repo "src/dotcheck/bin/Release/$framework/win-x64/dotcheck.runtimeconfig.json") -Raw | ConvertFrom-Json
 $runtimeVersion = ($runtimeConfig.runtimeOptions.includedFrameworks | Where-Object name -eq 'Microsoft.NETCore.App').version
-$packageRoot = Join-Path $env:USERPROFILE ".nuget/packages/microsoft.netcore.app.runtime.win-x64/$runtimeVersion"
+$assets = Get-Content (Join-Path $repo 'src/dotcheck/obj/project.assets.json') -Raw | ConvertFrom-Json -AsHashtable
+$packageRoot = $assets.packageFolders.Keys | ForEach-Object {
+    Join-Path $_ "microsoft.netcore.app.runtime.win-x64/$runtimeVersion"
+} | Where-Object {
+    (Test-Path -LiteralPath (Join-Path $_ 'LICENSE.TXT')) -and (Test-Path -LiteralPath (Join-Path $_ 'THIRD-PARTY-NOTICES.TXT'))
+} | Select-Object -First 1
+if (!$packageRoot) { throw "Could not locate licensing files for runtime pack $runtimeVersion in the restored package folders" }
 Copy-Item (Join-Path $packageRoot 'LICENSE.TXT') (Join-Path $output 'DOTNET-LICENSE.TXT')
 Copy-Item (Join-Path $packageRoot 'THIRD-PARTY-NOTICES.TXT') (Join-Path $output 'DOTNET-THIRD-PARTY-NOTICES.TXT')
 foreach ($name in @('LICENSE', 'NOTICE', 'README.md', 'AGENTS.md', 'CONTRIBUTING.md', 'CODE_OF_CONDUCT.md', 'SECURITY.md', 'CHANGELOG.md')) {

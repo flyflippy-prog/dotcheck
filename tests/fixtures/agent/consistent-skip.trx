@@ -1,0 +1,9 @@
+<TestRun>
+  <Results>
+    <UnitTestResult testName="Synthetic.Passed" outcome="Passed"/>
+    <UnitTestResult testName="Synthetic.Skipped" outcome="NotExecuted"/>
+  </Results>
+  <ResultSummary outcome="Completed">
+    <Counters total="2" passed="1" failed="0" notExecuted="1"/>
+  </ResultSummary>
+</TestRun>

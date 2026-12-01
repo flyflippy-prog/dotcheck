@@ -9,7 +9,7 @@ large headers to every source file. New independently distributed files may use
 
 ## Microsoft .NET
 
-The CLI targets .NET 10 and uses the BCL without additional runtime NuGet packages.
+The CLI uses the BCL without additional runtime NuGet packages.
 Self-contained ZIPs include Microsoft .NET components under their own licenses.
 Packaging reads the bundled runtime version and copies that runtime pack's
 LICENSE.TXT and THIRD-PARTY-NOTICES.TXT as:

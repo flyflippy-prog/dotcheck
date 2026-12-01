@@ -6,23 +6,6 @@ namespace Dotcheck;
 
 internal static partial class Runner
 {
-    static string ResolveDotnet()
-    {
-        foreach (string dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
-        {
-            if (string.IsNullOrWhiteSpace(dir))
-            {
-                continue;
-            }
-
-            var path = Path.Combine(dir.Trim('"'), "dotnet.exe");
-            if (File.Exists(path))
-            {
-                return Path.GetFullPath(path);
-            }
-        }
-        throw new CliError("cannot_run_dotnet");
-    }
     static string LockRoot(string project)
     {
         var dir = new DirectoryInfo(Directory.Exists(project) ? project : Path.GetDirectoryName(project)!);
@@ -96,8 +79,13 @@ internal static partial class Runner
         int timeout = o.Number("TimeoutSeconds", 600, 1, 86400);
         int nativeExit = 2;
         string condition = "";
+        var secondaryConditions = new List<string>();
         bool? tree = null;
         bool journalStarted = false;
+        int? childExit = null;
+        double? nativeSeconds = null;
+        Dictionary<string, object?>? provenance = null;
+        Stopwatch? nativeTimer = null;
         StreamWriter? log = null;
         OwnedProcess? owned = null;
         NativeCapture? capture = null;
@@ -109,7 +97,10 @@ internal static partial class Runner
         Dictionary<string, object?> Entry(string ev) => new()
         {
             ["schemaVersion"] = 1,
-            ["toolVersion"] = "1.0.0",
+            ["toolVersion"] = ToolIdentity.Version,
+            ["toolBuildId"] = ToolIdentity.BuildId,
+            ["toolRuntimeId"] = ToolIdentity.RuntimeId,
+            ["toolBuildMode"] = ToolIdentity.BuildMode,
             ["runId"] = id,
             ["event"] = ev,
             ["startedUtc"] = started.ToString("o"),
@@ -139,7 +130,8 @@ internal static partial class Runner
                 journalStarted = true;
             }
             workLock = new NamedLock("dotcheck-" + NamedLock.Key(o.Get("LockRoot", LockRoot(project))), 0, "build_outputs_busy");
-            var psi = new ProcessStartInfo(ResolveDotnet()) { UseShellExecute = false, WorkingDirectory = Environment.CurrentDirectory };
+            string dotnet = OwnedProcess.FindOnPath("dotnet.exe") ?? throw new CliError("cannot_run_dotnet");
+            var psi = new ProcessStartInfo(dotnet) { UseShellExecute = false, WorkingDirectory = Environment.CurrentDirectory };
             void Add(params string[] a)
             {
                 foreach (string s in a)
@@ -207,12 +199,19 @@ internal static partial class Runner
             psi.Environment["DOTNET_NOLOGO"] = "1";
             psi.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
             psi.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+            if (journalStarted)
+            {
+                provenance = RunProvenance.Snapshot(project);
+                provenance["sdkVersion"] = RunProvenance.SdkVersion(psi);
+                provenance["sdkEvidence"] = provenance["sdkVersion"] == null ? "unknown" : "dotnet_version_probe";
+            }
             if (o.Get("LogPath") != "")
             {
                 log = new StreamWriter(new FileStream(Path.GetFullPath(o.Get("LogPath")), FileMode.CreateNew, FileAccess.Write, FileShare.Read), new System.Text.UTF8Encoding(false));
             }
 
             capture = new(o, log);
+            nativeTimer = Stopwatch.StartNew();
             owned = new(psi);
             readers = [capture.Read(owned.Process.StandardOutput, cancellation.Token), capture.Read(owned.Process.StandardError, cancellation.Token)];
             int heartbeat = o.Number("HeartbeatSeconds", 0, 0, 86400);
@@ -237,7 +236,7 @@ internal static partial class Runner
                     nativeExit = 2;
                     break;
                 }
-                if (timer.Elapsed.TotalSeconds >= timeout)
+                if (nativeTimer.Elapsed.TotalSeconds >= timeout)
                 {
                     condition = "timeout";
                     nativeExit = 124;
@@ -252,11 +251,16 @@ internal static partial class Runner
             if (condition == "")
             {
                 nativeExit = owned.Process.ExitCode;
+                childExit = nativeExit;
             }
         }
         catch (Exception e) { condition = e is CliError ? e.Message : "cannot_run_dotnet"; nativeExit = 2; }
         finally
         {
+            if (nativeTimer != null)
+            {
+                nativeSeconds = Math.Round(nativeTimer.Elapsed.TotalSeconds, 3);
+            }
             if (owned != null)
             {
                 tree = owned.StopAndWait();
@@ -291,7 +295,13 @@ internal static partial class Runner
             {
                 log?.Dispose();
             }
-            catch { condition = "log_write_failed"; nativeExit = 2; }
+            catch
+            {
+                if (condition == "")
+                    condition = "log_write_failed";
+                else
+                    secondaryConditions.Add("log_write_failed");
+            }
             Console.CancelKeyPress -= cancel;
         }
         // Keep the worktree lock through report inspection and journal finalization.
@@ -303,14 +313,24 @@ internal static partial class Runner
             condition = capture.LimitCondition;
             nativeExit = 125;
         }
+        else if (capture.Limit && condition != capture.LimitCondition)
+        {
+            secondaryConditions.Add(capture.LimitCondition);
+        }
         if (capture.Failed && condition == "")
         {
             condition = "capture_failed";
-            nativeExit = 2;
+        }
+        else if (capture.Failed && condition != "capture_failed")
+        {
+            secondaryConditions.Add("capture_failed");
         }
         if (tree is false)
         {
-            condition = "process_tree_unfinished";
+            if (condition == "")
+                condition = "process_tree_unfinished";
+            else
+                secondaryConditions.Add("process_tree_unfinished");
         }
 
         if (condition != "" && nativeExit == 0)
@@ -321,6 +341,7 @@ internal static partial class Runner
         ReportResult? reports = null;
         string[] paths = [];
         var reportErrors = new List<string>();
+        List<Dictionary<string, object?>>? reportIssues = null;
         int reportExit = 0;
         if (verb == "test")
         {
@@ -357,10 +378,11 @@ internal static partial class Runner
                 else
                 {
                     string mode = o.Mode.ToLowerInvariant() is "summary" or "errors" or "warnings" ? "Failed" : o.Mode;
-                    reports = new ReportReader(o.Copy(mode, paths, started), true).Read();
+                    reports = new ReportReader(o.Copy(mode, paths, started), true, journalStarted).Read();
                     reportExit = reports.Exit;
                     if (reports.Payload.GetValueOrDefault("errors") is List<Dictionary<string, object?>> errors)
                     {
+                        reportIssues = errors;
                         reportErrors.AddRange(errors.Select(e => e["error"]!.ToString()!));
                     }
                 }
@@ -373,14 +395,43 @@ internal static partial class Runner
             exit = 1;
         }
 
-        bool warningExceeded = o.Number("MaxWarningDiagnostics", -1, -1, int.MaxValue) >= 0 && capture.WarningCount > o.Number("MaxWarningDiagnostics", -1, -1, int.MaxValue);
+        int warningThreshold = o.Number("MaxWarningDiagnostics", -1, -1, int.MaxValue);
+        bool warningExceeded = warningThreshold >= 0 && capture.WarningCount > warningThreshold;
         if (exit == 0 && warningExceeded)
         {
             exit = 1;
         }
 
-        string outcome = condition == "timeout" ? "timeout" : capture.ErrorCount > 0 ? "build_failed" : reports?.Reports.Any(r => r.Outcome.Equals("Aborted", StringComparison.OrdinalIgnoreCase)) == true ? "aborted" : reportExit == 2 && verb == "test" && condition == "" ? "report_invalid" : condition != "" ? "runner_failed" : reports?.Reports.Any(r => r.RunErrors > 0 || r.BadRun && r.Failed == 0) == true ? "test_run_failed" : verb == "test" && exit != 0 ? "tests_failed" : nativeExit != 0 ? "build_failed" : warningExceeded ? "diagnostics_exceeded" : "passed";
+        var validReports = reports?.Reports.Where(r => !r.Invalid).ToArray() ?? [];
+        bool runFailed = validReports.Any(r => r.RunErrors > 0 || r.BadRun && r.Failed == 0);
+        bool testsFailed = validReports.Any(r => r.Failed > 0 || r.Other > 0);
+        bool unexplainedNative = nativeExit != 0 && condition == "" && capture.ErrorCount == 0 && !runFailed && !testsFailed;
+        var causes = new List<string>();
+        if (condition != "")
+            causes.Add(condition == "timeout" ? "timeout" : "runner_failed");
+        if (capture.ErrorCount > 0)
+            causes.Add("build_failed");
+        if (reports?.Reports.Any(r => r.Outcome.Equals("Aborted", StringComparison.OrdinalIgnoreCase)) == true)
+            causes.Add("aborted");
+        if (reportExit == 2)
+            causes.Add("report_invalid");
+        if (runFailed || unexplainedNative && verb == "test" && reportExit != 2)
+            causes.Add("test_run_failed");
+        if (testsFailed)
+            causes.Add("tests_failed");
+        if (unexplainedNative && verb == "build")
+            causes.Add("build_failed");
+        if (o.Flag("FailOnSkipped") && validReports.Any(r => r.Skipped > 0))
+            causes.Add("skipped_disallowed");
+        if (warningExceeded)
+            causes.Add("diagnostics_exceeded");
+        string outcome = causes.FirstOrDefault() ?? "passed";
         var p = new Dictionary<string, object?> { ["phase"] = verb == "test" ? "TEST" : "BUILD", ["status"] = nativeExit == 0 && reportExit == 2 ? "invalid" : exit == 0 ? "pass" : "fail", ["exit"] = exit, ["nativeExit"] = nativeExit, ["seconds"] = Math.Round(timer.Elapsed.TotalSeconds, 3), ["outcome"] = outcome, ["runId"] = id, ["processTreeCompleted"] = tree, ["warningDiagnostics"] = capture.WarningCount };
+        p["childExit"] = childExit;
+        if (nativeSeconds != null)
+            p["nativeSeconds"] = nativeSeconds.Value;
+        if (provenance != null)
+            p["provenance"] = provenance;
         if (verb == "test")
         {
             p["reports"] = paths;
@@ -389,6 +440,19 @@ internal static partial class Runner
             p["failed"] = reports?.Reports.Sum(r => r.Failed) ?? 0;
             p["skipped"] = reports?.Reports.Sum(r => r.Skipped) ?? 0;
             p["other"] = reports?.Reports.Sum(r => r.Other) ?? 0;
+            if (journalStarted && reports != null)
+            {
+                var identities = new List<Dictionary<string, object?>>();
+                foreach (var report in reports.Reports.Where(r => r.Sha256 != null))
+                {
+                    int index = Array.FindIndex(paths, path => string.Equals(path, report.Path, StringComparison.OrdinalIgnoreCase));
+                    var identity = new Dictionary<string, object?> { ["reportIndex"] = index, ["sha256"] = report.Sha256 };
+                    if (report.Id != null)
+                        identity["id"] = report.Id;
+                    identities.Add(identity);
+                }
+                p["reportIdentities"] = identities;
+            }
         }
         if (capture.ErrorCount > 0)
         {
@@ -397,17 +461,28 @@ internal static partial class Runner
 
         if (warningExceeded)
         {
-            p["maxWarningDiagnostics"] = o.Number("MaxWarningDiagnostics", -1, -1, int.MaxValue);
+            p["maxWarningDiagnostics"] = warningThreshold;
         }
 
         if (condition != "")
         {
             p["condition"] = condition;
+            if (secondaryConditions.Count > 0)
+                p["secondaryConditions"] = secondaryConditions.ToArray();
         }
 
         if (reportErrors.Count > 0)
         {
             p["reportErrors"] = reportErrors.Distinct().ToArray();
+        }
+        if (reportIssues is { Count: > 0 })
+        {
+            p["reportIssues"] = reportIssues;
+            p["reportIssuesOmitted"] = (long)reports!.Payload["invalid"]! - reportIssues.Count;
+        }
+        if (causes.Count > 0)
+        {
+            p["causes"] = causes.ToArray();
         }
 
         if (o.Get("LogPath") != "")
@@ -416,7 +491,7 @@ internal static partial class Runner
         }
 
         List<Dictionary<string, object?>> items = [];
-        if (o.Mode.Equals("Warnings", StringComparison.OrdinalIgnoreCase))
+        if (o.Mode.Equals("Warnings", StringComparison.OrdinalIgnoreCase) || o.Mode.Equals("Summary", StringComparison.OrdinalIgnoreCase) && outcome == "diagnostics_exceeded")
         {
             items = capture.Warnings;
             p["omitted"] = capture.WarningCount - items.Count;
@@ -445,16 +520,54 @@ internal static partial class Runner
             p["diagnostics"] = capture.Tail.ToArray();
         }
 
+        if (exit != 0)
+        {
+            string? fact = outcome switch
+            {
+                "report_invalid" => reportIssues?.Count > 0 ? Output.ReportFact(reportIssues[0]) : reportErrors.FirstOrDefault(),
+                "timeout" => $"timeoutSeconds={timeout}",
+                "runner_failed" => condition,
+                "skipped_disallowed" => $"FailOnSkipped rejected {p["skipped"]} skipped result(s)",
+                "build_failed" => capture.Errors.FirstOrDefault()?.GetValueOrDefault("message") as string,
+                "diagnostics_exceeded" => $"warningDiagnostics={capture.WarningCount} threshold={warningThreshold}",
+                "tests_failed" => validReports.Select(r => r.FirstFailure).FirstOrDefault(s => !string.IsNullOrEmpty(s)) ?? $"failed={p["failed"]} other={p["other"]}",
+                "test_run_failed" or "aborted" => validReports.Select(r => r.FirstRunError).FirstOrDefault(s => !string.IsNullOrEmpty(s)),
+                _ => null
+            };
+            p["fact"] = fact ?? $"nativeExit={nativeExit}";
+        }
+
         if (journalStarted)
         {
             var entry = Entry("finished");
             entry["finishedUtc"] = DateTimeOffset.UtcNow.ToString("o");
-            entry["result"] = p;
+            var saved = new Dictionary<string, object?>(p);
+            if (capture.Errors.Count > 0 && !ReferenceEquals(items, capture.Errors))
+                saved["errorItems"] = capture.Errors;
+            if (capture.Warnings.Count > 0 && !ReferenceEquals(items, capture.Warnings))
+                saved["warningItems"] = capture.Warnings;
+            entry["result"] = saved;
             try
             {
                 Journal.Append(o.Get("JournalPath"), entry);
+                p["journalRecorded"] = true;
+                string? replayMode = outcome switch
+                {
+                    "diagnostics_exceeded" => "Warnings",
+                    "build_failed" when capture.Errors.Count > 0 => "Errors",
+                    "tests_failed" when paths.Length > 0 => "Failed",
+                    "skipped_disallowed" => "Skipped",
+                    "test_run_failed" or "aborted" when paths.Length > 0 => "RunErrors",
+                    _ when exit != 0 => "Summary",
+                    _ => null
+                };
+                if (replayMode != null && Output.ReplayCommand(o.Get("JournalPath"), id, replayMode, o.Top,
+                    validReports.Select(r => r.FirstFailureTest).FirstOrDefault(name => name != null)) is { } command)
+                {
+                    p["nextCommand"] = command;
+                }
             }
-            catch { exit = 2; p["exit"] = 2; p["status"] = "fail"; p["outcome"] = "runner_failed"; p["condition"] = "journal_write_failed"; }
+            catch { exit = 2; p["exit"] = 2; p["status"] = "fail"; p["outcome"] = "runner_failed"; p["condition"] = "journal_write_failed"; p["fact"] = "journal_write_failed"; }
         }
         return (p, exit);
     }

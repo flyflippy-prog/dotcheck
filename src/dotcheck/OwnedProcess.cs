@@ -16,6 +16,24 @@ internal sealed partial class OwnedProcess : IDisposable
     {
         get;
     }
+    public static string? FindOnPath(string name)
+    {
+        foreach (string dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
+        {
+            if (string.IsNullOrWhiteSpace(dir))
+            {
+                continue;
+            }
+
+            var path = Path.Combine(dir.Trim('"'), name);
+            if (File.Exists(path))
+            {
+                return Path.GetFullPath(path);
+            }
+        }
+        return null;
+    }
+
     public OwnedProcess(ProcessStartInfo native)
     {
         if (!OperatingSystem.IsWindows())
@@ -52,6 +70,7 @@ internal sealed partial class OwnedProcess : IDisposable
                 psi.ArgumentList.Add(a);
             }
 
+            psi.Environment.Clear();
             foreach (var kv in native.Environment)
             {
                 psi.Environment[kv.Key] = kv.Value;

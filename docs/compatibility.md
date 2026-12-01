@@ -1,4 +1,4 @@
-# dotcheck 1.0.0 compatibility contract
+# dotcheck compatibility contract
 
 The baseline is captured PowerShell 1.1.2 source, SHA-256
 `E0795C30A9E5F408911E20ABAEC2A1F9392D04640AD6B66E8C194AD4CD9AB7F1`.
@@ -14,6 +14,13 @@ preserved except for the deliberate fixes below. JSON uses stdout; heartbeats
 report elapsed time on stderr. Diagnostic selection does not change the result.
 Optional raw logs may contain secrets.
 
+Stdout is UTF-8. When `-MaxOutputBytes` would be exceeded, text or JSON is
+re-rendered with the verdict, reason and run ID when available. `hiddenRecords`
+counts omitted listing rows, report paths, error entries, captured diagnostic
+lines and help lines, including rows already omitted by `Top`. Counts can include
+parallel representations of the same evidence. The final newline counts toward
+the limit. The limit affects stdout only and preserves the exit code.
+
 Reader exits are 0/1/2 for healthy/failure/invalid. Missing or invalid reports,
 aborted runs, and run-level errors cannot establish success. Timeout,
 output/diagnostic limits, and cancellation return 124/125/130.
@@ -24,12 +31,19 @@ The XML reader rejects DTDs/external entities, unsupported hierarchical results,
 inconsistent counters, and reports outside size/count limits. `-NotBefore` checks
 file and report freshness. TRX stdout/stderr are not displayed. Aggregated counts
 include separate attempts; summed durations are not wall time.
+Counter mismatches report differences between `ResultSummary/Counters` and
+`Results/UnitTestResult` rows. The list has at most five entries per retained
+report. Each difference has a logical `counter`, numeric `summary` and numeric
+`rows`. `failed` groups Failed, Error, Timeout and Aborted. `notExecuted`
+groups NotExecuted and Skipped. `other` is the residual from summary total
+and the count of other row outcomes. This retains the reader's existing grouping.
 
 ## Native execution
 
 Native arguments use `ProcessStartInfo.ArgumentList`, without shell interpolation.
-VSTest is the verified runner. MTP forwarding requires separate runtime
-verification. Relative results paths resolve from the caller's current directory.
+VSTest runs in the published smoke gate. The separate MTP smoke exercises a
+specific Windows x64 SDK, runner and TRX extension combination with a test filter.
+Relative results paths resolve from the caller's current directory.
 The worktree mutex refuses competing dotcheck runs immediately; independent
 native dotnet commands are outside that lock.
 
@@ -47,6 +61,23 @@ bounded mutex and size-limited snapshot protocol.
 `LastRun` selects the last started entry, including unfinished runs. Inspection
 never launches dotnet, repairs a journal, or clears a recorded failure. Available
 TRX is rechecked; recorded build success does not verify current sources.
+New records keep the tool build ID, runtime ID and build mode and preserve the
+requested project, runner, configuration and framework. Additional native
+arguments are represented by a count. Run provenance includes the SHA-256 of
+an explicit project or solution file when readable, Git HEAD and a dirty flag
+when observable, and an SDK version observed via a bounded `dotnet --version`
+probe in the native invocation directory. This is a separate observation prior to
+execution. An empty framework denotes no explicit selection. Git status
+includes untracked entries and does not account for ignored inputs.
+
+Readable TRX has a SHA-256 of the bytes parsed for that attempt. A valid TRX GUID
+is also retained when present. Replay adds `reportIdentityVerification` when
+fingerprints exist, with `matched`, `changed` or `unknown`. It keeps the
+health and exit semantics of `reportVerification`. `-CheckReuse` compares
+only recorded project and Git observations and marks `noBuild` and `noRestore`
+unknown because resolved dependencies, imported MSBuild inputs, generated files
+and build outputs are unverified. It never replaces explicit caller flags.
+
 Malformed/duplicate records and inconsistent metadata are rejected, subject only
 to the specific historical orphan exception implemented in Journal.cs.
 
@@ -80,9 +111,11 @@ value as a separate token. Unknown names and invalid modes return exit 2.
 | Test | ''; case-insensitive literal substring; required with Detail; forbidden with Summary/RunErrors/Errors/Warnings |
 | Top | 5; 1..100 |
 | MaxChars | 350; 32..4096 |
+| MaxOutputBytes | no cap by default; 1024..2147483647 UTF-8 stdout bytes including newline |
 | StackLines | 0; 0..20, Detail only |
 | Json, Recurse, FailOnSkipped | false |
 | Help (h, ?) | false |
+| Version | `--version` or `-Version`, optionally with `-Json` and `-MaxOutputBytes` |
 | Install, Uninstall, Build, Run, Clean, LastRun | false |
 | Project | .; file or directory; Build/Run |
 | Configuration | Debug |
@@ -93,6 +126,7 @@ value as a separate token. Unknown names and invalid modes return exit 2.
 | TimeoutSeconds | 600; 1..86400 |
 | ResultsDirectory, LogPath, JournalPath | ''; relative to CWD; journal parent must exist |
 | RunId | ''; GUID or legacy ISO startedUtc |
+| CheckReuse | false; journal inspection only |
 | HeartbeatSeconds | 0; 0..86400; Build/Run only |
 | Reason | ''; nonempty for journal execution; displayed text is bounded/redacted |
 | LockRoot | ''; nearest .git ancestor of the project, otherwise the project directory |
@@ -110,8 +144,8 @@ preserved. Ranges are checked before inputs are processed. Arrays and booleans
 are passed as argv without shell evaluation. There is no PowerShell wrapper.
 
 `Runner Auto` reads the nearest global.json from caller CWD, matching the captured
-source. MTP receives --project/--solution and -- --report-trx; actual runner and
-TRX extension support have not been proved. Native dotnet selects the SDK;
+source. MTP receives --project/--solution and -- --report-trx. The runner and
+TRX extension combination has a separate smoke gate. Native dotnet selects the SDK;
 dotcheck does not replace the user's global.json. VSTest keeps quiet, -m:1,
 /nodeReuse:false, --tl:off, TRX, and console minimal loggers.
 
@@ -124,6 +158,8 @@ dotcheck does not replace the user's global.json. VSTest keeps quiet, -m:1,
 | Input errors | status=invalid, error; invalid_arguments may contain diagnostic with message/argument/value/minimum/maximum; user strings are not echoed |
 | Runner | phase, status, exit, nativeExit, seconds, outcome, runId, processTreeCompleted (null/false/true), warningDiagnostics; optional errorDiagnostics, condition, reportErrors, items, omitted, diagnostics, log, maxWarningDiagnostics |
 | Test runner | reports is an array of absolute paths; total/passed/failed/skipped/other |
+| Additive runner evidence | childExit (observed integer or null), nativeSeconds, fact, causes[], secondaryConditions[], reportIssues[] with optional counterDifferences[], journalRecorded, nextCommand, provenance, reportIdentities[] |
+| Version | toolVersion, buildId (string or null), runtimeId, buildMode, capabilities[] |
 | Journal inspection | runId, startedUtc, status, outcome, reportVerification, exit; recordedExit for finished runs; metadata, reports[], optional inspection/recordedDiagnostics/diagnosticsAvailable/logAvailable/startEventMissing |
 | Cleanup | deleted, skipped; exit 1 if files were skipped |
 | Setup | status installed/uninstalled, path, changed, restartShell |
@@ -133,15 +169,38 @@ runner/inspection results. Missing optional fields do not mean zero. Unfinished
 inspection uses exit 1, status unconfirmed, outcome unfinished, and verification
 not_attempted. Verification values checked/failed/unavailable/not_applicable
 retain their original meanings. New journal entries use schemaVersion=1,
-toolVersion=1.0.0, and GUID runId; legacy timestamps remain supported. Unicode
+the artifact's toolVersion, and GUID runId. Legacy timestamps remain supported. Unicode
 JSON escaping may differ textually; compare JSON values and types.
 
-Outcome precedence is preserved: timeout; compiler failure; aborted; invalid
-report; runner condition; run-level failure; test failure; build failure; warning
-threshold; passed. Native nonzero exits take precedence over report exits;
-completion failures never improve an exit. Timeout/output limit/Ctrl+C return
-124/125/130 respectively. A healthy TRX never clears an unknown native failure.
-Diagnostic filters do not change these decisions.
+The first applicable row determines the outcome. The result retains all supported
+causes in priority order, including policy failures alongside native or report
+failures.
+
+| Priority | Evidence | Outcome |
+|---|---|---|
+| 1 | Timeout | timeout |
+| 2 | Cancellation, capture limit or capture error, startup or ownership failure | runner_failed with the specific condition |
+| 3 | Compiler errors | build_failed |
+| 4 | TRX run outcome Aborted | aborted |
+| 5 | Missing, invalid or otherwise unconfirmed TRX | report_invalid |
+| 6 | Valid TRX with a run-level error or unsuccessful run without failed rows | test_run_failed |
+| 7 | Valid TRX with failed rows or other unsuccessful outcomes | tests_failed |
+| 8 | Unexplained nonzero native exit | build_failed for Build, test_run_failed for Run |
+| 9 | FailOnSkipped rejected valid skipped results | skipped_disallowed |
+| 10 | Warning diagnostics exceeded the configured threshold | diagnostics_exceeded |
+| 11 | All checks passed | passed |
+
+Outcome selection is independent of exit selection. Native nonzero exits take
+precedence over report exits. With a successful child, reader exit 2 takes
+precedence over policy or test failure exit 1. Timeout, capture limit and Ctrl+C
+keep codes 124, 125 and 130 respectively. Diagnostic selection cannot clear a
+failure. A Detail query with no matching rows returns `test_not_found` and exit 2
+when the report is otherwise valid.
+The historical `nativeExit` can carry a wrapper exit for a stopped action. Use
+`childExit` for the process exit observed before wrapper adjudication. Warning
+and skip policies can now be the primary outcome, and `tests_failed` requires
+evidence from valid TRX rows. A journaled failure gives a PowerShell command
+to read available evidence from the same run.
 
 ## Deliberate fixes and mechanical adaptations
 
@@ -166,5 +225,5 @@ Diagnostic filters do not change these decisions.
 | Help/text rendering | Mode meanings and bounded diagnostics are preserved; Help text and line formatting are adapted to the executable. JSON is the machine contract. Text listings show health; parse errors do not expose arguments |
 
 Reader ordering was restored to culture-sensitive FullName ordering, matching
-Sort-Object; the differential Unicode regression is retained. This fixes a
-migration defect rather than changing the original contract.
+Sort-Object. Builds enable globalization so Windows locale collation is available.
+The differential gate checks that Unicode report filenames keep baseline ordering.

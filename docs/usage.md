@@ -98,8 +98,11 @@ timestamps; they do not prove that the current sources produced a report.
 
 Start with Summary or Failed, then request Detail only for the relevant test.
 `-Top` limits selected rows, `-MaxChars` bounds individual displayed text values,
-and `-StackLines` explicitly enables stack output in Detail mode. These are not
-a total response-size or token budget.
+and `-StackLines` enables stack output in Detail mode. Use `-MaxOutputBytes 4096`
+for a total stdout limit measured in UTF-8 bytes, including the final newline.
+When the full result exceeds the cap, dotcheck returns a compact response with
+the verdict, reason, run ID if available and `hiddenRecords`. JSON remains
+complete. The exit code stays the same and heartbeats stay on stderr.
 
 When tool output is included in model context, selecting fewer diagnostics can
 reduce token consumption and leave more room for code, requirements, and previous
@@ -147,7 +150,7 @@ $checkExit = $LASTEXITCODE
 $output | Set-Content -LiteralPath (Join-Path $runDirectory 'result.json') -Encoding utf8
 if ($output) {
     $result = $output | ConvertFrom-Json
-    $result | Select-Object condition, nativeExitCode, processTreeCompleted, reports
+    $result | Select-Object outcome, fact, nativeExit, exit, processTreeCompleted, reports
 }
 exit $checkExit
 ```
@@ -185,16 +188,43 @@ you need a stable reference. Available TRX reports are rechecked, and recorded
 failures remain failures. A recorded build success is historical evidence; it
 does not verify changes made since then.
 
-Compiler rows are retained according to the original output selection. To inspect
-warning details later, select them when executing the build:
+On failure the first response includes the outcome and a diagnostic fact. For
+example `diagnostics_exceeded` identifies the observed warning count and threshold,
+while `skipped_disallowed` identifies a policy rejection. An invalid counter
+conflict identifies the TRX and lists differences like `notExecuted summary=0
+rows=1`. A `nextCommand` in text or JSON points to the exact saved attempt.
+
+New journals retain bounded warning and error rows regardless of the initial
+display mode. Older journals show the diagnostics they originally retained.
 
 ```powershell
 dotcheck -Build -Project .\src\App\App.csproj -Mode Warnings -JournalPath .\private-results\runs.jsonl -Reason 'Review compiler warnings'
 dotcheck -LastRun -JournalPath .\private-results\runs.jsonl -Mode Warnings
+dotcheck -LastRun -JournalPath .\private-results\runs.jsonl -CheckReuse -Json
 ```
 
 An unavailable diagnostic list does not mean there were no warnings. Journals are
 not a replacement for the original reports or raw logs.
+
+New entries include requested launch parameters, bounded observations of the SDK
+and Git state, and hashes of readable report bytes. If a fixed filename was
+overwritten, `reportIdentityVerification=changed` indicates that inspection saw
+different content. `-CheckReuse` compares the recorded project hash, Git HEAD and
+dirty indicator where known. It returns `unknown` for `-NoBuild` and `-NoRestore`
+because those observations do not verify resolved dependencies and output files.
+
+## Identify the executable
+
+```powershell
+Get-Command dotcheck -All
+dotcheck --version -Json
+```
+
+`--version` reports the CLI version, embedded build ID, runtime ID, build mode
+and capabilities. The SDK observed in a journaled run belongs to the child
+invocation. If an older executable rejects `--version`, inspect its
+`VersionInfo.ProductVersion`. The historical PowerShell adapter has its own
+command contract.
 
 ## Control long runs and shared outputs
 

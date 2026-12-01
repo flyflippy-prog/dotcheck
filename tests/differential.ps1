@@ -1,5 +1,5 @@
 #requires -Version 7.0
-param([string]$Tool = (Join-Path $PSScriptRoot '../src/dotcheck/bin/Release/net10.0/dotcheck.exe'))
+param([string]$Tool = (Join-Path $PSScriptRoot '../src/dotcheck/bin/Release/net11.0/dotcheck.exe'))
 $ErrorActionPreference='Stop'
 $Tool=[IO.Path]::GetFullPath($Tool)
 $baseline=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../reference/powershell/dotcheck.ps1'))
@@ -19,6 +19,17 @@ foreach($file in Get-ChildItem (Join-Path $PSScriptRoot fixtures) -Filter *.trx 
         $old=Invoke-Captured (Get-Command pwsh).Source (@('-NoProfile','-File',$baseline)+$a)
         $new=Invoke-Captured $Tool $a
         $left=[Text.Json.Nodes.JsonNode]::Parse($old.json);$right=[Text.Json.Nodes.JsonNode]::Parse($new.json)
+        if ($file.Name -eq 'mismatch.trx') {
+            $errorRow = $right['errors'].AsArray()[0].AsObject()
+            $differences = $errorRow['counterDifferences'].AsArray()
+            if ($differences.Count -ne 2 -or $differences[1]['counter'].ToString() -ne 'notExecuted' -or
+                $differences[1]['summary'].ToJsonString() -ne '0' -or $differences[1]['rows'].ToJsonString() -ne '1' -or
+                $errorRow['reportPath'].ToString() -notlike '*mismatch.trx') {
+                throw 'Expected additive TRX counter mismatch diagnostics'
+            }
+            [void]$errorRow.Remove('counterDifferences')
+            [void]$errorRow.Remove('reportPath')
+        }
         if($old.exit -ne $new.exit -or -not [Text.Json.Nodes.JsonNode]::DeepEquals($left,$right)){throw "Differential mismatch: $($file.Name) $mode`nlegacy=$($old.json)`nnative=$($new.json)"}
         $goldens.Add(@{fixture=$file.Name;mode=$mode;exit=$old.exit;payload=($old.json|ConvertFrom-Json -AsHashtable)});$checks++
     }

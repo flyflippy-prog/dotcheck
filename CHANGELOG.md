@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.0
+
+- Corrected Run outcomes for warning thresholds, skips rejected by policy, and
+  unexplained native failures with healthy reports. Native exit codes and strict
+  TRX validation remain in force.
+- Added bounded per-report counter mismatch details, first failure facts, and
+  PowerShell commands to inspect the same attempt by run ID.
+- Added `-MaxOutputBytes` for compact text or complete JSON within a UTF-8 byte budget.
+- Added `--version -Json`, tool build provenance, report fingerprints, and
+  `-CheckReuse` for comparing recorded inputs.
+- Updated the Windows x64 executable to .NET 11 and refreshed test dependencies.
+
 ## 1.0.0 — 2026-10-21
 
 Initial release.

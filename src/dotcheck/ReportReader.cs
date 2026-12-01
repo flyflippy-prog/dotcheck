@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Xml;
 
@@ -11,8 +12,9 @@ internal sealed class Report
     public long Total, Passed, Failed, Skipped, Other, RunErrors;
     public bool BadRun, Invalid;
     public double? Seconds;
+    public string? FirstRunError, FirstFailure, FirstFailureTest, Sha256, Id;
 }
-internal sealed class ReportReader(Options o, bool includeFailureMessages = false)
+internal sealed class ReportReader(Options o, bool includeFailureMessages = false, bool identify = false)
 {
     readonly string mode = o.Mode.ToLowerInvariant(), test = o.Get("Test");
     readonly int top = o.Top, maxChars = o.MaxChars, stackLines = o.StackLines;
@@ -20,7 +22,7 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
     readonly List<Dictionary<string, object?>> rows = [], errors = [];
     long matched, unranked, invalid;
     string Mode => mode;
-    void Error(string report, string code)
+    void Error(string report, string code, List<Dictionary<string, object?>>? differences = null, string? reportPath = null)
     {
         invalid++;
         if (errors.Count < top)
@@ -30,6 +32,11 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
                 ["report"] = Output.Safe(report, maxChars),
                 ["error"] = code
             });
+            if (differences != null)
+            {
+                errors[^1]["counterDifferences"] = differences;
+                errors[^1]["reportPath"] = reportPath;
+            }
         }
     }
     void Row(Dictionary<string, object?> row)
@@ -205,7 +212,9 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
                 throw new CliError("file_too_large");
             }
 
-            using var x = XmlReader.Create(stream, new()
+            using var hash = identify ? SHA256.Create() : null;
+            using var hashing = hash != null ? new CryptoStream(stream, hash, CryptoStreamMode.Read, leaveOpen: true) : null;
+            using var x = XmlReader.Create(hashing ?? (Stream)stream, new()
             {
                 DtdProcessing = DtdProcessing.Prohibit,
                 XmlResolver = null,
@@ -217,6 +226,10 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
             if (x.LocalName != "TestRun" || x.Depth != 0)
             {
                 throw new CliError("not_trx");
+            }
+            if (identify && Guid.TryParse(x.GetAttribute("id"), out var id))
+            {
+                r.Id = id.ToString("D");
             }
 
             string section = "";
@@ -274,6 +287,8 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
 
                     bool wanted = matches && (Mode == "detail" || Mode == "slow" && hasDuration || Mode == "failed" && Is(outcome, "Failed", "Error", "Timeout", "Aborted") || Mode == "skipped" && Is(outcome, "NotExecuted", "Skipped"));
                     bool retain = wanted && (rows.Count < top || Mode == "slow" && duration.TotalSeconds > Convert.ToDouble(rows[^1]["seconds"]));
+                    bool captureFailure = includeFailureMessages && r.FirstFailure == null && Is(outcome, "Failed", "Error", "Timeout", "Aborted");
+                    var failure = captureFailure ? new Dictionary<string, object?> { ["test"] = Output.Safe(name, maxChars) } : null;
                     Dictionary<string, object?>? row = null;
                     if (retain)
                     {
@@ -297,7 +312,16 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
                             row["seconds"] = duration.TotalSeconds;
                         }
                     }
-                    Details(x, row, retain && (Mode == "detail" || Mode == "failed" && includeFailureMessages));
+                    bool displayDetails = retain && (Mode == "detail" || Mode == "failed" && includeFailureMessages);
+                    var diagnostic = displayDetails ? row : failure;
+                    Details(x, diagnostic, diagnostic != null);
+                    if (captureFailure)
+                    {
+                        if (Equals(failure!["test"], name) && name.Length > 0)
+                            r.FirstFailureTest = name;
+                        r.FirstFailure = diagnostic is not null && diagnostic.TryGetValue("message", out var message)
+                            ? Output.Safe($"{failure!["test"]}: {message}", maxChars) : failure!["test"] as string;
+                    }
                     if (wanted)
                     {
                         if (row != null)
@@ -360,13 +384,17 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
                         r.BadRun = true;
                     }
                     var text = Text(x);
+                    if (Is(level, "Error", "Failed", "Timeout", "Aborted"))
+                    {
+                        r.FirstRunError ??= SafeText(text);
+                    }
                     if (Mode == "runerrors")
                     {
                         Row(new()
                         {
                             ["report"] = file,
                             ["level"] = Output.Safe(level, maxChars),
-                            ["message"] = Output.Safe(text.Value, maxChars),
+                            ["message"] = SafeText(text),
                             ["truncated"] = text.Cut || text.Value.Length > maxChars
                         });
                     }
@@ -381,13 +409,14 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
                         if (sub.NodeType == XmlNodeType.Element && sub.LocalName == "Message")
                         {
                             var text = Text(sub);
+                            r.FirstRunError ??= SafeText(text);
                             if (Mode == "runerrors")
                             {
                                 Row(new()
                                 {
                                     ["report"] = file,
                                     ["level"] = "error",
-                                    ["message"] = Output.Safe(text.Value, maxChars),
+                                    ["message"] = SafeText(text),
                                     ["truncated"] = text.Cut || text.Value.Length > maxChars
                                 });
                             }
@@ -398,6 +427,11 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
                 {
                     using var sub = x.ReadSubtree();
                 }
+            }
+            if (hashing != null)
+            {
+                hashing.CopyTo(Stream.Null);
+                r.Sha256 = Convert.ToHexString(hash!.Hash!);
             }
             if (!summary || !counters)
             {
@@ -416,7 +450,25 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
 
             if (r.Total != total || r.Passed != passed || r.Failed != failed || r.Skipped != skipped || r.Other != other)
             {
-                throw new CliError("counter_result_mismatch");
+                r.Invalid = true;
+                var differences = new List<Dictionary<string, object?>>();
+                foreach (var (counter, value, count) in new[]
+                {
+                    ("total", r.Total, total), ("passed", r.Passed, passed),
+                    ("failed", r.Failed, failed), ("notExecuted", r.Skipped, skipped), ("other", r.Other, other)
+                })
+                {
+                    if (value != count)
+                    {
+                        differences.Add(new()
+                        {
+                            ["counter"] = counter,
+                            ["summary"] = value,
+                            ["rows"] = count
+                        });
+                    }
+                }
+                Error(file, "counter_result_mismatch", differences, Output.Safe(path, maxChars));
             }
         }
         catch (Exception e) { r.Invalid = true; Error(file, e is CliError ? e.Message : "unreadable_or_invalid_xml"); }
@@ -447,7 +499,7 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
                 var text = Text(sub);
                 string[] lines = text.Value.Split('\n').Where(l => !string.IsNullOrWhiteSpace(l)).ToArray();
                 string value = stack ? string.Join(" | ", lines.Take(stackLines)) : text.Value;
-                string safe = Output.Safe(value, maxChars);
+                string safe = SafeText((value, text.Cut));
                 if (safe != "")
                 {
                     row![stack ? "stack" : "message"] = safe;
@@ -460,6 +512,8 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
             }
         }
     }
+    string SafeText((string Value, bool Cut) text) => text.Cut ? "[diagnostic omitted: oversized input]" : Output.Safe(text.Value, maxChars);
+
     (string Value, bool Cut) Text(XmlReader x)
     {
         using var sub = x.ReadSubtree();

@@ -23,6 +23,16 @@ foreach (var (file, exit) in new[] { ("passed.trx", 0), ("failed.trx", 1), ("ski
 }
 
 Check(Read("skipped.trx", "-FailOnSkipped").Exit == 1, "skip policy");
+Check(Read("agent/consistent-skip.trx").Exit == 0 && Read("agent/consistent-skip.trx", "-FailOnSkipped").Exit == 1, "consistent skip fixture");
+var conflict = Read("agent/counter-conflict.trx", Path.Combine(fixture, "agent/consistent-skip.trx"));
+using (var document = JsonDocument.Parse(Output.Json(conflict.Payload)))
+{
+    var error = document.RootElement.GetProperty("errors")[0];
+    var difference = error.GetProperty("counterDifferences")[0];
+    Check(conflict.Exit == 2 && conflict.Reports.Count == 2 && error.GetProperty("report").GetString()!.EndsWith("counter-conflict.trx") &&
+        difference.GetProperty("counter").GetString() == "notExecuted" && difference.GetProperty("summary").GetInt64() == 0 &&
+        difference.GetProperty("rows").GetInt64() == 1, "mixed TRX and bounded counter evidence");
+}
 foreach (string mode in new[] { "Failed", "Skipped", "Slow", "Detail", "RunErrors" })
 {
     var result = Read("failed.trx", "-Mode", mode, "-Test", mode == "RunErrors" ? "" : "Synthetic");
@@ -92,7 +102,7 @@ File.WriteAllText(ranked, "<TestRun><Results>" + string.Concat(new[] { 1, 4, 4, 
 var ranking = new ReportReader(Opt("-Path", ranked, "-Mode", "Slow", "-Top", "2")).Read();
 Check(ranking.Exit == 0 && (long)ranking.Payload["matched"]! == 5 && (long)ranking.Payload["omitted"]! == 3 &&
     ranking.Items.Select(item => (string)item["test"]!).SequenceEqual(new[] { "Rank1", "Rank2" }), "slow ranking retains stable ties and counts omitted rows");
-Check(new RegistrationEnvironment().Owned(Path.GetFullPath("src/dotcheck/bin/Release/net10.0/dotcheck.exe")), "native ownership metadata");
+Check(new RegistrationEnvironment().Owned(Path.GetFullPath("src/dotcheck/bin/Release/net11.0/dotcheck.exe")), "native ownership metadata");
 foreach (var (key, min, max) in new[] { ("Top", 1, 100), ("MaxChars", 32, 4096), ("StackLines", 0, 20), ("MaxFiles", 1, 10000), ("MaxFileMiB", 1, 1024), ("MaxLogMiB", 1, 1024), ("TimeoutSeconds", 1, 86400), ("HeartbeatSeconds", 0, 86400), ("KeepReports", 0, 10000) })
 {
     var options = Options.Parse(["-" + key, min.ToString()]);

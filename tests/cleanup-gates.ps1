@@ -1,5 +1,5 @@
 #requires -Version 7.0
-param([string]$Tool=(Join-Path $PSScriptRoot '../artifacts/dotcheck-1.0.0-win-x64/dotcheck.exe'))
+param([string]$Tool=(Join-Path $PSScriptRoot '../artifacts/dotcheck-1.1.0-win-x64/dotcheck.exe'))
 $ErrorActionPreference='Stop';$Tool=[IO.Path]::GetFullPath($Tool)
 $root=Join-Path ([IO.Path]::GetTempPath()) ('dotcheck-cleanup-'+[guid]::NewGuid().ToString('N'));[void](New-Item -ItemType Directory $root)
 $target=Join-Path $root 'target';[void](New-Item -ItemType Directory (Join-Path $target 'nested') -Force)

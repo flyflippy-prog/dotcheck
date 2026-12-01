@@ -1,6 +1,6 @@
 # Architecture
 
-dotcheck is a .NET 10 CLI with BCL-only runtime dependencies. The Windows x64
+dotcheck is a .NET CLI with BCL-only runtime dependencies. The Windows x64
 executable is self-contained. Build/Run delegates to the SDK selected by the user's
 project; report and journal inspection do not launch dotnet.
 
@@ -11,11 +11,13 @@ project; report and journal inspection do not launch dotnet.
 | Options.cs | Argument parsing, ranges, and action/mode validation |
 | ReportReader.cs | Streaming TRX parsing, report health, input limits, retained rows |
 | Runner.cs | Native invocation, worktree locking, result selection, journal lifecycle |
+| RunProvenance.cs | Bounded SDK and Git observations and comparison of known inputs |
 | OwnedProcess.cs | Worker handshake, Windows Job Object ownership, process shutdown |
 | NativeCapture.cs | Concurrent bounded stdout/stderr capture and compiler diagnostics |
 | Journal.cs | Paired records, bounded snapshots, legacy reading, report revalidation |
 | Setup.cs | Explicit report cleanup and transactional manual PATH registration |
-| Output.cs | Bounded rendering and diagnostic redaction |
+| Output.cs | UTF-8 response budget, rendering and diagnostic redaction |
+| ToolIdentity.cs | Version, build identity and executable capabilities |
 | JsonOutputContext.cs | Source-generated JSON metadata |
 
 Native arguments use ProcessStartInfo.ArgumentList. A worker handshake assigns

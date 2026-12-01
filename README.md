@@ -1,6 +1,6 @@
 # dotcheck
 
-A .NET 10 CLI for Windows x64 that helps developers and coding agents work more
+A .NET CLI for Windows x64 that helps developers and coding agents work more
 efficiently with compact build/test diagnostics and TRX report inspection.
 Its bounded output can reduce input token usage and context clutter in AI-assisted
 development. Saved reports let agents retrieve details without rerunning tests.
@@ -167,7 +167,7 @@ checks; the normal published smoke selects its passing test.
 Create a distributable ZIP in a new directory:
 
 ```powershell
-pwsh -NoProfile -File .\scripts\package.ps1 -OutputDirectory artifacts/dotcheck-1.0.0-win-x64
+pwsh -NoProfile -File .\scripts\package.ps1 -OutputDirectory artifacts/dotcheck-1.1.0-win-x64
 ```
 
 The release workflow tests the packaged executable and creates a draft GitHub
@@ -186,9 +186,8 @@ with C++ workload and Windows SDK, then run:
 pwsh -NoProfile -File .\scripts\verify.ps1 -NativeAot
 ```
 
-Other operating systems, ARM64, and Microsoft.Testing.Platform integration are
-unverified. dotcheck reduces diagnostic output; it does not accelerate compilation
-or isolate untrusted build/test code. See the
+Other operating systems and ARM64 remain unverified. Microsoft.Testing.Platform
+has a separate filtered TRX smoke test. See the
 [compatibility contract](docs/compatibility.md) for supported behavior and
 [development guide](docs/development.md) for verification commands.
 
@@ -213,19 +212,20 @@ Copy the complete section below into the AGENTS.md of a project using dotcheck.
 - Use `dotcheck -Build -Project <project>` for bounded compiler diagnostics; it does not speed up compilation.
 - Use `dotcheck -Run -Project <tests.csproj> [-Filter <expression>]` for concise test execution; a separate preceding build is normally unnecessary.
 - Reuse sufficient native results; do not repeat a run only to reformat its output.
-- Use `-NoBuild` / `-NoRestore` only when outputs / dependencies match current sources, Configuration, and Framework; dotcheck does not establish that match.
+- Use `-NoBuild` / `-NoRestore` only when outputs and dependencies match current sources, Configuration, and Framework. Journal `-CheckReuse` compares known inputs and returns `unknown` for reuse eligibility when dependencies and build outputs are unverified.
 - Use `-FailOnSkipped` for mandatory gates; set `-MaxWarningDiagnostics 0` only when zero compiler warnings are required.
 - Read saved TRX with `dotcheck -Path <current-run.trx>` instead of rerunning tests or writing a custom TRX parser.
 - Modes: `-Mode Failed` for names; `Detail -Test <literal-substring>` for diagnostics; `Skipped`, `Slow`, and `RunErrors` for those specific questions.
 - `-Filter` selects tests to execute; `-Test` is a case-insensitive literal substring selecting diagnostic rows only. Diagnostic filters and modes never change overall health.
-- Bound output with `-Top` and `-MaxChars`; enable `-StackLines` explicitly with Detail only; use `-Json` for processing.
+- Bound rows and fields with `-Top` and `-MaxChars`. Use `-MaxOutputBytes` for a total UTF-8 stdout limit and check `outputTruncated` and `hiddenRecords`. Use `-StackLines` with Detail and `-Json` for processing.
 - Use `-NotBefore <run-start>` to reject stale files/runs. Prefer exact current-run files. Path accepts separate array arguments and directories; recursion requires Recurse.
 - Preserve exit codes: reader 0/1/2 = healthy/failure/invalid; native nonzero exits are preserved; missing/empty/invalid TRX and unconfirmed runs must not count as success.
 - Choose `-TimeoutSeconds` and `-MaxLogMiB` for the gate; defaults are 600 seconds and 64 MiB. Timeout 124, output/diagnostic limit 125, and Ctrl+C 130 are not successful completion. More than 65,536 distinct compiler diagnostics returns condition=diagnostic_limit.
 - `processTreeCompleted=true` requires Job Object confirmation; false/null do not establish completed cleanup.
 - Use `-JournalPath <private-jsonl> -Reason <concrete-reason>` for execution evidence; new records carry a GUID runId.
-- `dotcheck -LastRun -JournalPath <private-jsonl>` and `-RunId <id>` never launch dotnet; LastRun may select an unfinished run.
-- Inspection rechecks available TRX for freshness and preserves historical failures. A recorded build PASS is historical evidence, not a fresh build or source fingerprint.
+- Follow the failed run's `nextCommand` or read `dotcheck -RunId <id> -JournalPath <private-jsonl> -Mode Detail -Test <literal> -Top 1`. Inspection uses saved evidence without launching dotnet. `-LastRun` can select an unfinished attempt.
+- Inspect `outcome`, `fact`, and `causes` to distinguish native errors, invalid reports, failed tests, and policy rejections. Compare `nativeExit` with `exit`.
+- Inspection rechecks TRX freshness and preserves recorded failures. Check `reportIdentityVerification` when you need the original contents of a saved report.
 - Journal `-Mode Errors` / `Warnings` shows retained compiler rows; missing rows mean unavailable evidence, not zero errors/warnings.
 - Enable `-HeartbeatSeconds 60` only for long runs; stderr heartbeats show elapsed time, not actual progress or completion.
 - The worktree mutex immediately refuses competing dotcheck runs without queuing; it does not block independent native dotnet commands. Use `-LockRoot` for shared outputs.
@@ -237,5 +237,6 @@ Copy the complete section below into the AGENTS.md of a project using dotcheck.
 - `-Runner Auto` reads the nearest ancestor global.json. Actual MTP requires its TRX extension, filter support, and a separate runtime gate; simulator coverage is not proof.
 - The published Windows x64 executable needs neither PowerShell nor an installed .NET runtime; Build/Run need an appropriate SDK. Do not claim ARM64/Unix/AOT/MTP verification without their gates.
 - Use the verified installed command; if command resolution is uncertain, invoke its explicit executable path. Installation and PATH changes require user authorization. Open a new shell after registration.
+- Use `dotcheck --version -Json` to identify the executable and discover its capabilities. Releases that predate this command can be identified through the file's ProductVersion.
 - For manual upgrades, keep the previous executable in a separate directory. Use the installation method's removal commands; do not remove foreign commands or files.
 ```
