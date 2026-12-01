@@ -1,108 +1,130 @@
 # dotcheck
 
-A .NET CLI for Windows x64 that helps developers and coding agents work more
-efficiently with compact build/test diagnostics and TRX report inspection.
-Its bounded output can reduce input token usage and context clutter in AI-assisted
-development. Saved reports let agents retrieve details without rerunning tests.
+dotcheck runs .NET builds and tests with compact diagnostics and lets you inspect
+saved TRX reports without rerunning tests. Missing or inconsistent reports are
+treated as invalid, so automation cannot mistake unconfirmed test execution for success.
 
-Built for the edit–test–fix loop: get the result, inspect the relevant failure,
-and keep the full report available for follow-up questions.
+**Windows x64 · Self-contained ZIP · Apache-2.0**
 
-The self-contained executable includes the .NET runtime. Building or testing a
-project requires the SDK selected by that project.
+[Download v1.1.0](https://github.com/flyflippy-prog/dotcheck/releases/tag/v1.1.0) · [Quick start](#quick-start) · [CLI reference](docs/compatibility.md)
 
-[Usage guide](docs/usage.md) · [CLI contract](docs/compatibility.md) · [Installation](docs/installation.md) ·
-[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
-
-[GitHub](https://github.com/flyflippy-prog/dotcheck) ·
-[Actions](https://github.com/flyflippy-prog/dotcheck/actions) ·
-[Releases](https://github.com/flyflippy-prog/dotcheck/releases)
-
-## When to use dotcheck
-
-dotcheck helps when a build or test run leaves more output than you need to decide
-what failed and what to investigate next.
-
-| Workflow | What you get |
-|---|---|
-| Local development | A concise build/test result, with compiler diagnostics or selected failed-test details instead of the entire console transcript |
-| Investigating a failed run | Read the existing TRX, list failures, then inspect one test without repeating the run |
-| CI and scripts | JSON and exit codes for automation, with missing or inconsistent reports treated as invalid results |
-| Coding agents | Bounded diagnostics and saved-run inspection, so an agent can request relevant details and reuse available results |
-| Long or interrupted runs | Timeouts, bounded capture, and owned-process cleanup help automation finish predictably |
-| Projects sharing build outputs | A worktree lock rejects overlapping dotcheck runs before they compete for the same outputs |
-
-Build/Run uses the project's .NET SDK and existing test tooling. Report inspection
-can also be used independently with TRX produced by another build or CI job.
-Windows process ownership and timeouts help keep an interrupted run from leaving
-its child processes running.
-
-For example, after a failed test run, start with a failure list and request details
-only for the test you are investigating:
-
-```powershell
-dotcheck -Path .\TestResults\current.trx -Mode Failed -Top 5 -MaxChars 200
-dotcheck -Path .\TestResults\current.trx -Mode Detail -Test Namespace.FailingTest -Top 1 -MaxChars 800 -StackLines 3
-```
-
-Both commands inspect the saved report. They do not rebuild the project or execute
-tests. dotcheck's benefit is a shorter path from a completed run to useful
-diagnostics; build and test execution time still depends on the project and SDK.
-
-The [usage guide](docs/usage.md) covers everyday development, failure investigation,
-CI integration, saved runs, and practical limits. Use it to choose a workflow;
-the [CLI contract](docs/compatibility.md) lists every option and default.
-
-## Smaller context for coding agents
-
-When an agent includes command output in its model context, long build logs and
-repeated diagnostics consume tokens alongside the code and task instructions.
-dotcheck can reduce that overhead by returning a summary or a bounded selection
-of diagnostics. This leaves more context available for investigating the problem.
-
-The benefit extends across repeated edit–test–fix cycles. Each check can add a
-small, relevant result to the conversation instead of another full transcript.
-Depending on how the agent retains tool output, this can also reduce the log text
-carried into later model requests and leave more room for code, requirements,
-and earlier decisions.
-
-Saved-report inspection avoids another source of overhead: running tests again
-only to retrieve a failure message or stack trace. A consistent CLI also gives
-agents the same inspection workflow across projects, reducing the need for
-custom log-filtering commands and TRX parsing scripts.
-
-Start with Summary or Failed, limit rows and text with `-Top` and `-MaxChars`, then
-request Detail and stack lines for the relevant test. Reuse saved TRX reports or
-journals for follow-up questions instead of repeating a run and its output.
-The underlying reports remain available; selecting fewer details does not change
-the overall result or exit code.
-
-After changing code, run the appropriate tests again to verify the change.
-Report reuse applies to investigating an existing run; it does not establish
-that a fix works. The efficiency gain comes from less diagnostic handling and
-fewer unnecessary executions; test execution time still depends on the project.
-
-dotcheck does not count tokens or enforce a model's context limit. Token savings
-depend on the original output, selected options, tokenizer, and how the agent
-includes tool results. A fixed token or cost reduction is not guaranteed.
+[Usage](docs/usage.md) · [Installation](docs/installation.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Actions](https://github.com/flyflippy-prog/dotcheck/actions) · [Releases](https://github.com/flyflippy-prog/dotcheck/releases)
 
 ## Quick start
 
-From a source checkout, build a self-contained executable:
+Download the [Windows x64 ZIP](https://github.com/flyflippy-prog/dotcheck/releases/download/v1.1.0/dotcheck-1.1.0-win-x64.zip) and [SHA-256 file](https://github.com/flyflippy-prog/dotcheck/releases/download/v1.1.0/dotcheck-1.1.0-win-x64.zip.sha256) for v1.1.0 into a new directory. In that directory:
 
 ```powershell
-dotnet publish .\src\dotcheck\dotcheck.csproj -c Release -r win-x64 --self-contained true -o .\artifacts\dev-win-x64 -m:1 /nodeReuse:false
-$dc = (Resolve-Path '.\artifacts\dev-win-x64\dotcheck.exe').Path
-& $dc -Help
-& $dc -Build -Project .\app.csproj
-& $dc -Run -Project .\tests.csproj -Filter 'FullyQualifiedName~Suite' -FailOnSkipped
-& $dc -Path .\TestResults\current.trx
-& $dc -Path .\TestResults\current.trx -Mode Detail -Test Namespace.Test -StackLines 3
+$zip = '.\dotcheck-1.1.0-win-x64.zip'
+$expected = ((Get-Content -LiteralPath "$zip.sha256" -Raw).Trim() -split '\s+')[0]
+if ($expected -notmatch '^[0-9a-fA-F]{64}$' -or (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw 'ZIP checksum mismatch' }
+if (Test-Path '.\dotcheck-1.1.0-win-x64') { throw 'Choose a new extraction directory' }
+Expand-Archive -LiteralPath $zip -DestinationPath .
+$dc = (Resolve-Path '.\dotcheck-1.1.0-win-x64\dotcheck.exe').Path
+& $dc --version -Json
 ```
 
-The executable can be run directly; PATH registration is optional. See
-[Installation](docs/installation.md) for registration and removal.
-PowerShell is required only for development scripts.
+The managed ZIP includes the .NET 11 runtime. Report and journal inspection need
+neither a separate runtime nor PowerShell; PowerShell is the shell used in these
+examples. Build/Run use your project's SDK. PATH registration is optional.
+
+### Try it without a project or SDK
+
+Download a synthetic failing TRX fixture and inspect it twice:
+
+```powershell
+Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/flyflippy-prog/dotcheck/v1.0.0/tests/fixtures/failed.trx' -OutFile .\failed.trx
+& $dc -Path .\failed.trx -Mode Failed -Top 1
+& $dc -Path .\failed.trx -Mode Detail -Test Synthetic.Fail -Top 1 -StackLines 2
+```
+
+Expected output (recorded on v1.0.0; the fixture and relevant reader interface
+remain available in v1.1.0):
+
+```text
+FAIL matched=1 omitted=0
+test=Synthetic.Fail
+```
+
+```text
+FAIL matched=1 omitted=0
+test=Synthetic.Fail | outcome=Failed | message=password=[redacted] Assertion failure | stack=at Synthetic.Fail() | at Synthetic.Run()
+```
+
+Both commands intentionally return exit 1. The first finds the failed test;
+the second retrieves its message and stack from the same file. Neither runs tests.
+
+### Use it in your project
+
+From your project checkout, replacing the example project and test names:
+
+```powershell
+& $dc -Build -Project .\src\App\App.csproj
+& $dc -Run -Project .\tests\App.Tests\App.Tests.csproj -Filter 'FullyQualifiedName~OrderTests'
+```
+
+Run normally builds the project itself; use Build separately when compilation
+is the question. Keep the TRX paths from the run, inspect saved evidence, fix
+the code, then run appropriate tests again to verify the fix.
+
+## Why use dotcheck?
+
+| For | What you get |
+|---|---|
+| Developers | Compiler diagnostics and selected failed-test details instead of the full console transcript. |
+| CI | JSON and explicit exit codes; strict TRX validation and freshness checks reject unconfirmed success. |
+| Coding agents | Bounded stdout, saved evidence and a consistent inspection interface across projects. |
+
+dotcheck can also inspect TRX from another tool or CI job. It does not replace
+the compiler, test framework, debugger or CI system.
+
+## Coding agents: run once, investigate the evidence
+
+With v1.1.0, `-MaxOutputBytes` bounds UTF-8 stdout (minimum 1024 bytes including
+the final newline). Compacted JSON retains the verdict, reason and run ID when
+available, and reports `outputTruncated` and `hiddenRecords`. Heartbeats stay on stderr.
+
+```powershell
+New-Item -ItemType Directory -Force .\private-results | Out-Null
+& $dc -Run -Project .\tests\App.Tests\App.Tests.csproj -JournalPath .\private-results\runs.jsonl -Reason 'Investigate test failure' -MaxOutputBytes 4096 -Json
+```
+
+If the run fails, use `nextCommand` when present, or select the attempt by
+`-RunId` to inspect saved evidence. This excerpt from a developer-recorded
+v1.1.0 synthetic failure is not the complete JSON response:
+
+```json
+{
+  "outcome": "tests_failed",
+  "nativeExit": 1,
+  "exit": 1,
+  "journalRecorded": true,
+  "fact": "ExplicitlySelectedFailure: Assertion failed. Synthetic intentional native test failure"
+ }
+```
+
+Replay returned `reportVerification=failed`, `reportIdentityVerification=matched`
+and exit 1. The saved report records a failure, and its content matches the stored
+fingerprint. A run ID alone does not transfer evidence; another agent needs the
+journal and access to TRX at its recorded paths.
+
+Selecting fewer diagnostics can reduce context clutter and avoid re-execution
+solely to inspect existing results. Actual token consumption depends on the
+tokenizer, output and integration. dotcheck does not guarantee token or cost
+savings, faster builds, or faster tests.
+
+See the [complete AGENTS.md section](#complete-section-to-copy-into-agentsmd)
+and [CI examples](docs/usage.md#use-results-in-ci-and-scripts).
+
+## Release compatibility
+
+The current release is [v1.1.0](https://github.com/flyflippy-prog/dotcheck/releases/tag/v1.1.0).
+For v1.0.0, use its [versioned documentation](https://github.com/flyflippy-prog/dotcheck/tree/v1.0.0).
+`--version`, `-MaxOutputBytes`, `-CheckReuse`, `nextCommand` and report identity
+verification are new in v1.1.0. Outcome classifications also changed; see the [release notes](https://github.com/flyflippy-prog/dotcheck/releases/tag/v1.1.0).
+
+WinGet publication is pending ([initial v1.0.0 submission](https://github.com/microsoft/winget-pkgs/pull/458040)).
+Use GitHub Releases until the package is indexed.
 
 ## Builds, tests, and report inspection
 
@@ -152,7 +174,13 @@ that diagnostics are unavailable, rather than that no diagnostics occurred.
 
 ## Development and verification
 
-Use the SDK specified by `global.json` and PowerShell 7. Run the same checks as CI:
+Use the SDK specified by `global.json` and PowerShell 7. To build from a source checkout:
+
+```powershell
+dotnet publish .\src\dotcheck\dotcheck.csproj -c Release -r win-x64 --self-contained true -o .\artifacts\dev-win-x64 -m:1 /nodeReuse:false
+```
+
+Run the same checks as CI:
 
 ```powershell
 pwsh -NoProfile -File .\scripts\verify.ps1
@@ -205,6 +233,8 @@ dotcheck's LICENSE and NOTICE. No separate .NET runtime installation is required
 ## Complete section to copy into AGENTS.md
 
 Copy the complete section below into the AGENTS.md of a project using dotcheck.
+The base instructions apply to v1.0.0; features marked v1.1.0+ require that
+version or a compatible later release.
 
 ```markdown
 ### dotcheck
@@ -212,31 +242,31 @@ Copy the complete section below into the AGENTS.md of a project using dotcheck.
 - Use `dotcheck -Build -Project <project>` for bounded compiler diagnostics; it does not speed up compilation.
 - Use `dotcheck -Run -Project <tests.csproj> [-Filter <expression>]` for concise test execution; a separate preceding build is normally unnecessary.
 - Reuse sufficient native results; do not repeat a run only to reformat its output.
-- Use `-NoBuild` / `-NoRestore` only when outputs and dependencies match current sources, Configuration, and Framework. Journal `-CheckReuse` compares known inputs and returns `unknown` for reuse eligibility when dependencies and build outputs are unverified.
+- Use `-NoBuild` / `-NoRestore` only when outputs and dependencies match current sources, Configuration, and Framework. With v1.1.0+, journal `-CheckReuse` compares known inputs and returns `unknown` for reuse eligibility when dependencies and build outputs are unverified.
 - Use `-FailOnSkipped` for mandatory gates; set `-MaxWarningDiagnostics 0` only when zero compiler warnings are required.
 - Read saved TRX with `dotcheck -Path <current-run.trx>` instead of rerunning tests or writing a custom TRX parser.
 - Modes: `-Mode Failed` for names; `Detail -Test <literal-substring>` for diagnostics; `Skipped`, `Slow`, and `RunErrors` for those specific questions.
 - `-Filter` selects tests to execute; `-Test` is a case-insensitive literal substring selecting diagnostic rows only. Diagnostic filters and modes never change overall health.
-- Bound rows and fields with `-Top` and `-MaxChars`. Use `-MaxOutputBytes` for a total UTF-8 stdout limit and check `outputTruncated` and `hiddenRecords`. Use `-StackLines` with Detail and `-Json` for processing.
-- Use `-NotBefore <run-start>` to reject stale files/runs. Prefer exact current-run files. Path accepts separate array arguments and directories; recursion requires Recurse.
+- Bound rows and fields with `-Top` and `-MaxChars`. With v1.1.0+, use `-MaxOutputBytes` (minimum 1024 bytes including final newline) for a total UTF-8 stdout limit and check `outputTruncated` and `hiddenRecords`. Use `-StackLines` with Detail and `-Json` for processing.
+- Use `-NotBefore <run-start>` when reading TRX to reject stale reports. Prefer exact current-run files. Path accepts separate array arguments and directories; recursion requires Recurse.
 - Preserve exit codes: reader 0/1/2 = healthy/failure/invalid; native nonzero exits are preserved; missing/empty/invalid TRX and unconfirmed runs must not count as success.
 - Choose `-TimeoutSeconds` and `-MaxLogMiB` for the gate; defaults are 600 seconds and 64 MiB. Timeout 124, output/diagnostic limit 125, and Ctrl+C 130 are not successful completion. More than 65,536 distinct compiler diagnostics returns condition=diagnostic_limit.
 - `processTreeCompleted=true` requires Job Object confirmation; false/null do not establish completed cleanup.
 - Use `-JournalPath <private-jsonl> -Reason <concrete-reason>` for execution evidence; new records carry a GUID runId.
-- Follow the failed run's `nextCommand` or read `dotcheck -RunId <id> -JournalPath <private-jsonl> -Mode Detail -Test <literal> -Top 1`. Inspection uses saved evidence without launching dotnet. `-LastRun` can select an unfinished attempt.
-- Inspect `outcome`, `fact`, and `causes` to distinguish native errors, invalid reports, failed tests, and policy rejections. Compare `nativeExit` with `exit`.
-- Inspection rechecks TRX freshness and preserves recorded failures. Check `reportIdentityVerification` when you need the original contents of a saved report.
+- With v1.1.0+, follow the failed run's `nextCommand` when available; otherwise read `dotcheck -RunId <id> -JournalPath <private-jsonl> -Mode Detail -Test <literal> -Top 1`. Inspection uses saved evidence without launching dotnet. `-LastRun` can select an unfinished attempt. A different agent needs the journal and access to TRX at recorded paths; a run ID is not a portable artifact.
+- Inspect `outcome`; with v1.1.0+, inspect `fact` and `causes` when present to distinguish native errors, invalid reports, failed tests, and policy rejections. Compare `nativeExit` with `exit`.
+- Inspection rechecks TRX freshness and preserves recorded failures. With v1.1.0+, check `reportIdentityVerification` to distinguish matched, changed or unknown content; it is separate from report health.
 - Journal `-Mode Errors` / `Warnings` shows retained compiler rows; missing rows mean unavailable evidence, not zero errors/warnings.
 - Enable `-HeartbeatSeconds 60` only for long runs; stderr heartbeats show elapsed time, not actual progress or completion.
 - The worktree mutex immediately refuses competing dotcheck runs without queuing; it does not block independent native dotnet commands. Use `-LockRoot` for shared outputs.
 - Configuration defaults to Debug; select Framework for the intended gate. Pass extra native options as separate `-DotnetArgs` arguments, without shell strings; managed-option and response-file overrides are forbidden.
 - `-ResultsDirectory` preserves native path semantics; relative paths resolve from caller CWD. Use separate directories for independent runs; fixed filenames may overwrite evidence.
 - Cleanup is never automatic. Run `-Clean -ResultsDirectory <owned-directory> -KeepReports <count>` after processes stop: only eligible top-level TRX, without logs/attachments/directories. Zero removes all eligible reports; locked/reparse files are skipped.
-- Enable `-LogPath <new-private-file>` only when full raw evidence is needed: raw logs may contain secrets despite displayed diagnostic redaction.
+- Enable `-LogPath <new-private-file>` only when full raw evidence is needed: TRX, journals and raw logs may contain secrets despite displayed diagnostic redaction; keep them private and review before sharing.
 - Summed report durations are not parallel wall-clock time; aggregate counts include separate attempts.
 - `-Runner Auto` reads the nearest ancestor global.json. Actual MTP requires its TRX extension, filter support, and a separate runtime gate; simulator coverage is not proof.
 - The published Windows x64 executable needs neither PowerShell nor an installed .NET runtime; Build/Run need an appropriate SDK. Do not claim ARM64/Unix/AOT/MTP verification without their gates.
 - Use the verified installed command; if command resolution is uncertain, invoke its explicit executable path. Installation and PATH changes require user authorization. Open a new shell after registration.
-- Use `dotcheck --version -Json` to identify the executable and discover its capabilities. Releases that predate this command can be identified through the file's ProductVersion.
+- With v1.1.0+, use `dotcheck --version -Json` to identify the executable and discover its capabilities. Releases that predate this command can be identified through the file's ProductVersion.
 - For manual upgrades, keep the previous executable in a separate directory. Use the installation method's removal commands; do not remove foreign commands or files.
 ```
