@@ -6,6 +6,7 @@ param(
     [ValidateRange(3, 31)][int]$Repetitions = 7,
     [switch]$AgentScenarios,
     [switch]$IncludeTokenInputs,
+    [string]$FixtureRoot,
     [string]$OutputFile = (Join-Path $PSScriptRoot '../evidence/code-review-benchmarks.json')
 )
 $ErrorActionPreference = 'Stop'
@@ -14,7 +15,8 @@ if ($IncludeTokenInputs -and !$AgentScenarios) { throw 'Token inputs require -Ag
 $ReferenceTool = (Resolve-Path -LiteralPath $ReferenceTool).Path
 $CandidateTool = (Resolve-Path -LiteralPath $CandidateTool).Path
 if (Test-Path -LiteralPath $OutputFile) { throw 'Choose a new output file; measurements are preserved' }
-$root = Join-Path ([IO.Path]::GetTempPath()) ('dotcheck-review-benchmark-' + [guid]::NewGuid().ToString('N'))
+$root = if ($FixtureRoot) { [IO.Path]::GetFullPath($FixtureRoot) } else { Join-Path ([IO.Path]::GetTempPath()) ('dotcheck-review-benchmark-' + [guid]::NewGuid().ToString('N')) }
+if (Test-Path -LiteralPath $root) { throw 'Fixture directory must be new' }
 [void](New-Item -ItemType Directory $root)
 $large = Join-Path $root 'large.trx'
 $builder = [Text.StringBuilder]::new('<TestRun><Results>')

@@ -31,7 +31,8 @@ outliers retrospectively. Record failed trials with reasons; if a correctness
 assertion fails, investigate and repeat the complete affected experiment under
 a new identifier. Keep every accepted sample. Warm OS cache is not cold startup.
 
-Report median and interquartile range. The existing nearest-rank p95 is descriptive;
+Use tests/benchmark-summary.py to generate a reviewable report from numeric
+samples and allowlisted metadata. Report median and interquartile range. The existing nearest-rank p95 is descriptive;
 with 15 or 21 samples it is close to the maximum, not a stable tail estimate.
 Report paired differences/ratios per scenario; do not aggregate unrelated
 scenarios into a global percentage. For general claims, repeat on independent

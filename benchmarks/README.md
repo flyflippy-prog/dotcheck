@@ -37,6 +37,19 @@ python .\tests\benchmark-tokens.py '<private-results.json>' --encoding o200k_bas
 This reports output-only literal tokens, not model usage. The script makes no
 model API calls; tiktoken may need its encoding data if not cached.
 
+## Prepare a report for review
+
+Generate a numeric-only report (optionally include the token file):
+
+```powershell
+python .\tests\benchmark-summary.py '<private-evidence-directory>' --tokens '<private-tokens.json>' --output '<new-private-summary.json>'
+```
+
+Omit `--tokens` if not measured. The summary validates pairing, hashes, sample
+counts and diagnostic assertions; reports medians, quartiles and paired ratios;
+and excludes raw streams and fixture paths. Still review environment metadata,
+negative results and all limitations before committing any public report.
+
 ## Results
 
 No protocol-1 results are published yet. Do not commit raw private evidence.

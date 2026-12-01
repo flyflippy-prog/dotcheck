@@ -133,7 +133,8 @@ try {
                     $outsideMs = if ($null -ne $childMs) { [math]::Max(0, $run.elapsedMs - $childMs) }
                     Add-Sample @{ scenario=$case.name; variant=$variant; bytes=$run.bytes; actions=1; repeatedTestRuns=0
                         firstUsefulMs=$run.firstUsefulMs; totalMs=$run.elapsedMs; childIntervalMs=$childMs
-                        outsideChildIntervalMs=$outsideMs; exit=$run.exit; outcome=$value.outcome } $run '' $rep $position
+                        outsideChildIntervalMs=$outsideMs; exit=$run.exit; nativeExit=$value.nativeExit; outcome=$value.outcome
+                        expectedOutcome=$case.outcome; warningDiagnostics=$value.warningDiagnostics; processTreeCompleted=$value.processTreeCompleted; journalRecorded=$value.journalRecorded } $run '' $rep $position
                     continue
                 }
 
@@ -175,7 +176,7 @@ try {
                 $first = if ($null -ne $run.firstUsefulMs) { $run.firstUsefulMs } else { $run.elapsedMs + $readMs }
                 Add-Sample @{ scenario=$case.name; variant=$variant; bytes=$run.bytes+$extraBytes; actions=$actions; repeatedTestRuns=0
                     firstUsefulMs=$first; totalMs=$run.elapsedMs+$readMs; childIntervalMs=$run.processMs
-                    outsideChildIntervalMs=[math]::Max(0, $run.elapsedMs+$readMs-$run.processMs); exit=$run.exit; outcome=$case.outcome; externallyTerminated=$run.terminated } $run $inspection $rep $position
+                    outsideChildIntervalMs=[math]::Max(0, $run.elapsedMs+$readMs-$run.processMs); exit=$run.exit; nativeExit=$run.exit; expectedOutcome=$case.outcome; diagnosticAssertionPassed=$true; externallyTerminated=$run.terminated } $run $inspection $rep $position
             }
         }
     }

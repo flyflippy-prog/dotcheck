@@ -34,7 +34,9 @@ try {
         $package.exeSha256 = (Get-FileHash -LiteralPath $package.exe -Algorithm SHA256).Hash
         $package.url = $url
     }
-    $identity = & $packages[1].exe --version -Json | ConvertFrom-Json
+    $candidate = $packages[1].exe
+    $reference = $packages[0].exe
+    $identity = & $candidate --version -Json | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0 -or $identity.toolVersion -ne '1.1.0' -or
         $identity.runtimeId -ne 'win-x64' -or $identity.buildMode -ne 'managed' -or
         $identity.buildId -ne '1650d0e6bd22f79ef818b7b1f6f7aeebb0f38022') { throw 'Candidate release identity mismatch' }
@@ -53,7 +55,7 @@ try {
     }
     $metadata | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $root 'environment.json') -Encoding utf8
     $output = Join-Path $root 'results.json'
-    & (Join-Path $PSScriptRoot 'review-benchmarks.ps1') -ReferenceTool $packages[0].exe -CandidateTool $packages[1].exe -Repetitions $Repetitions -AgentScenarios -IncludeTokenInputs:$IncludeTokenInputs -OutputFile $output
+    & (Join-Path $PSScriptRoot 'review-benchmarks.ps1') -ReferenceTool $reference -CandidateTool $candidate -Repetitions $Repetitions -AgentScenarios -IncludeTokenInputs:$IncludeTokenInputs -FixtureRoot (Join-Path $root 'fixtures') -OutputFile $output
     if (!(Test-Path -LiteralPath $output)) { throw 'No benchmark result produced' }
     Write-Output "Private evidence: $root"
 } finally { Pop-Location }
