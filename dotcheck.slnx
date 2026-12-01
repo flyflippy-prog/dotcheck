@@ -9,5 +9,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/dotcheck.tests/dotcheck.tests.csproj" />
+    <Project Path="tests/NativeSmoke/NativeSmoke.csproj" />
   </Folder>
 </Solution>

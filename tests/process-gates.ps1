@@ -1,5 +1,5 @@
 #requires -Version 7.0
-param([string]$Tool=(Join-Path $PSScriptRoot '../src/dotcheck/bin/Release/net10.0/dotcheck.exe'),[string]$Simulator=(Join-Path $PSScriptRoot 'Simulator/bin/Release/net10.0/dotnet.exe'))
+param([string]$Tool=(Join-Path $PSScriptRoot '../src/dotcheck/bin/Release/net11.0/dotcheck.exe'),[string]$Simulator=(Join-Path $PSScriptRoot 'Simulator/bin/Release/net10.0/dotnet.exe'))
 $ErrorActionPreference='Stop'
 $Tool=[IO.Path]::GetFullPath($Tool);$Simulator=[IO.Path]::GetFullPath($Simulator)
 $root=Join-Path ([IO.Path]::GetTempPath()) ('dotcheck-process-'+[guid]::NewGuid().ToString('N'))
@@ -30,7 +30,9 @@ try{
     $base=@('-Project',(Join-Path $PSScriptRoot 'Simulator/Simulator.csproj'),'-Json')
     foreach($case in @('early','delayed','parentkill','pipes')){
         $env:DOTCHECK_SIM_CASE=$case;$env:DOTCHECK_SIM_PIDFILE=Join-Path $root "$case.pid"
-        $r=Start-Runner (@('-Build')+$base)
+        $journal = Join-Path $root 'interrupted run.jsonl'
+        $journalArgs = if ($case -eq 'early') { @('-JournalPath',$journal,'-Reason','watch parent death') } else { @() }
+        $r=Start-Runner (@('-Build')+$base+$journalArgs)
         $ids=@()
         try{
             Wait-File $env:DOTCHECK_SIM_PIDFILE;Wait-File ($env:DOTCHECK_SIM_PIDFILE+'.leaf')
@@ -39,6 +41,11 @@ try{
             if($case -in @('early','delayed')){
                 $r.process.Kill();[void]$r.process.WaitForExit(5000)
                 Assert-Gone $ids "kill runner only: $case"
+                if ($case -eq 'early') {
+                    $saved = Run @('-LastRun','-JournalPath',$journal,'-Json')
+                    Assert ($saved.exit -eq 1 -and $saved.value.status -eq 'unconfirmed' -and $saved.value.outcome -eq 'unfinished' -and
+                        $saved.value.reportVerification -eq 'not_attempted') 'interrupted invocation leaves an unfinished journal'
+                }
             }else{
                 if($case -eq 'parentkill'){Stop-Process -Id $ids[0]}
                 $result=Complete $r;$r=$null

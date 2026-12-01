@@ -4,7 +4,7 @@
 - Keep reference/powershell/ and reference/manifest.json byte-for-byte intact. They are captured test inputs, not production files.
 - Preserve CLI arguments, report-health decisions, exit codes, JSON fields, journal compatibility, path semantics, and bounded diagnostics. Test behavior.
 - Windows x64 is the primary target. Managed and Native AOT have CI jobs; other platforms, ARM64, and MTP need their own runtime verification.
-- Use .NET 10 and the SDK selected by global.json. Prefer BCL APIs and justify additional runtime packages. The installed CLI must not require PowerShell.
+- Use the SDK selected by global.json and the project target frameworks. Prefer BCL APIs and justify additional runtime packages. The installed CLI must not require PowerShell.
 - Keep report reading, native execution, process lifetime, journals, rendering, and setup separate. Avoid generic frameworks or service architecture.
 - Use ProcessStartInfo.ArgumentList, concurrent bounded stdout/stderr reads, explicit native exits, and owned-process cleanup. Never evaluate shell command strings.
 - Windows process-tree termination must survive runner death. Inherited open pipes must not hang completion. Clean only owned resources.

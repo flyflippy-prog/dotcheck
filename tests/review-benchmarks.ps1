@@ -4,6 +4,7 @@ param(
     [Parameter(Mandatory)][string]$ReferenceTool,
     [Parameter(Mandatory)][string]$CandidateTool,
     [ValidateRange(3, 31)][int]$Repetitions = 7,
+    [switch]$AgentScenarios,
     [string]$OutputFile = (Join-Path $PSScriptRoot '../evidence/code-review-benchmarks.json')
 )
 $ErrorActionPreference = 'Stop'
@@ -49,9 +50,9 @@ function Sample([string]$Tool, [string[]]$Arguments) {
         $timer.Stop()
         $text = $stdout.GetAwaiter().GetResult()
         $null = $stderr.GetAwaiter().GetResult()
-        if ($process.ExitCode -ne 0 -or $peak -eq 0) { throw 'Workload failed or no live memory sample was obtained' }
+        if ($process.ExitCode -ne 0) { throw "Workload failed (exit=$($process.ExitCode))" }
         $null = $text | ConvertFrom-Json
-        return @{ milliseconds=$timer.Elapsed.TotalMilliseconds; peakRootBytes=$peak }
+        return @{ milliseconds=$timer.Elapsed.TotalMilliseconds; peakRootBytes=$(if ($peak -gt 0) { $peak }) }
     } finally { $process.Dispose() }
 }
 
@@ -74,16 +75,20 @@ foreach ($workload in @(
     }
     foreach ($variant in @('reference','candidate')) {
         $times = @($samples[$variant].milliseconds | Sort-Object)
-        $memory = @($samples[$variant].peakRootBytes | Sort-Object)
-        $results.Add(@{ workload=$workload.name; variant=$variant; samples=$samples[$variant].ToArray(); medianMs=$times[[int][math]::Floor($Repetitions/2)]; p95Ms=$times[[int][math]::Ceiling(.95*$Repetitions)-1]; medianPeakRootBytes=$memory[[int][math]::Floor($Repetitions/2)] })
+        $memory = @($samples[$variant].peakRootBytes | Where-Object { $null -ne $_ } | Sort-Object)
+        $medianMemory = if ($memory.Count -gt 0) { $memory[[int][math]::Floor($memory.Count/2)] }
+        $results.Add(@{ workload=$workload.name; variant=$variant; samples=$samples[$variant].ToArray(); medianMs=$times[[int][math]::Floor($Repetitions/2)]; p95Ms=$times[[int][math]::Ceiling(.95*$Repetitions)-1]; medianPeakRootBytes=$medianMemory; livePeakSamples=$memory.Count })
     }
 }
 $payload = @{
     utc=[datetime]::UtcNow.ToString('o'); repetitions=$Repetitions; fixtureRoot=$root
-    method='One warm-up per variant/workload; alternating measured launches; warm OS caches; root PeakWorkingSet64 sampled alive about every 2 ms; no compilation or true cold-cache claim'
+    method='One warm-up per variant/workload, alternating measured launches and warm OS caches. Root PeakWorkingSet64 is sampled while alive about every 2 ms. Fast launches can have a timing result and a missing memory sample.'
     reference=@{ sha256=(Get-FileHash $ReferenceTool).Hash; bytes=(Get-Item $ReferenceTool).Length }
     candidate=@{ sha256=(Get-FileHash $CandidateTool).Hash; bytes=(Get-Item $CandidateTool).Length }
     largeTrxBytes=(Get-Item $large).Length; journalBytes=(Get-Item $journal).Length; results=$results.ToArray()
+}
+if ($AgentScenarios) {
+    $payload.agent = & (Join-Path $PSScriptRoot 'agent-benchmark.ps1') -Tool $CandidateTool -Root $root -Repetitions $Repetitions
 }
 $outputPath = [IO.Path]::GetFullPath($OutputFile)
 [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($outputPath))

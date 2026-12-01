@@ -1,6 +1,8 @@
 #requires -Version 7.0
 param([string]$Tool=(Join-Path $PSScriptRoot '../artifacts/dotcheck-1.0.0-win-x64/dotcheck.exe'),[int]$Repetitions=7)
 $ErrorActionPreference='Stop';$Tool=[IO.Path]::GetFullPath($Tool)
+$sdkVersion = (& dotnet --version).Trim()
+if ($LASTEXITCODE) { throw 'Could not identify the selected SDK' }
 $root=Join-Path ([IO.Path]::GetTempPath()) ('dotcheck-measure-'+[guid]::NewGuid().ToString('N'));[void](New-Item -ItemType Directory $root)
 $ps=(Get-Process -Id $PID).Path;$baseline=Join-Path $PSScriptRoot '../reference/powershell/dotcheck.ps1'
 $small=Join-Path $root 'small.trx';Copy-Item (Join-Path $PSScriptRoot 'fixtures/passed.trx') $small
@@ -38,7 +40,7 @@ try{
         }
     }
     $direct=@(foreach($i in 1..$Repetitions){Sample $sim @('build','synthetic')})
-    $result=@{utc=[datetime]::UtcNow.ToString('o');os=[Environment]::OSVersion.ToString();architecture=[Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString();sdk='10.0.402';repetitions=$Repetitions;temperature='first measured launch and warm; OS cache not flushed; no true cold-cache claim';memory='PeakWorkingSet64 sampled while alive at approximately 2ms intervals; root only, excludes worker/native descendants';smallBytes=(Get-Item $small).Length;largeBytes=(Get-Item $large).Length;journalBytes=(Get-Item $journal).Length;journalRuns=1000;largeTests=10000;publishBytes=(Get-Item $Tool).Length;measurements=$all;directSimulator=$direct;fixtureRoot=$root}
+    $result=@{utc=[datetime]::UtcNow.ToString('o');os=[Environment]::OSVersion.ToString();architecture=[Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString();sdk=$sdkVersion;repetitions=$Repetitions;temperature='first measured launch and warm; OS cache not flushed; no true cold-cache claim';memory='PeakWorkingSet64 sampled while alive at approximately 2ms intervals; root only, excludes worker/native descendants';smallBytes=(Get-Item $small).Length;largeBytes=(Get-Item $large).Length;journalBytes=(Get-Item $journal).Length;journalRuns=1000;largeTests=10000;publishBytes=(Get-Item $Tool).Length;measurements=$all;directSimulator=$direct;fixtureRoot=$root}
     $target=Join-Path $PSScriptRoot '../evidence/measurements.json';$result|ConvertTo-Json -Depth 12|Set-Content $target
     "PASS measurementWorkloads=$($all.Count) repetitions=$Repetitions evidence=$root result=$target"
 }finally{$env:PATH=$oldPath;$env:DOTCHECK_SIM_CASE=$oldMode;$env:DOTCHECK_TEST_CASE=$oldLegacy}

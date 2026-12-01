@@ -6,17 +6,23 @@ if (args.Length > 0 && args[0] == "--internal-worker")
 }
 
 Options? options = null;
+Console.OutputEncoding = new System.Text.UTF8Encoding(false);
 try
 {
     options = Options.Parse(args);
     options.Validate();
     (Dictionary<string, object?> Payload, int Exit) result;
-    if (options.Flag("Help"))
+    if (options.Flag("Version"))
+    {
+        result = (ToolIdentity.Describe(), 0);
+    }
+    else if (options.Flag("Help"))
     {
         result = (new()
         {
             ["help"] = new[] {
-        "dotcheck 1.0.0 (.NET 10, Windows x64); no PowerShell runtime dependency.",
+        $"dotcheck {ToolIdentity.Version} (Windows x64); no PowerShell runtime dependency.",
+        "dotcheck --version [-Json]; -MaxOutputBytes <UTF-8 bytes> (minimum 1024).",
         "dotcheck -Path <file.trx|directory> [-Recurse] [-NotBefore <ISO-date>] [-FailOnSkipped]",
         "dotcheck -Build|-Run -Project <project> [-Configuration Debug] [-Framework <TFM>] [-Filter <expression>]",
         "-Mode Summary|Failed|Skipped|Slow|Detail|RunErrors|Errors|Warnings; Detail requires -Test <literal>.",
@@ -25,10 +31,11 @@ try
         "-NoBuild/-NoRestore require matching outputs/dependencies; -DotnetArgs takes separate argv tokens.",
         "-ResultsDirectory is relative to caller; native defaults preserved; no automatic cleanup.",
         "-JournalPath <private.jsonl> -Reason <reason>; -LastRun|-RunId <GUID|legacy-start> never launches dotnet.",
+        "-CheckReuse with journal inspection compares recorded inputs and reports reuse confidence.",
         "-Clean -ResultsDirectory <owned-directory> [-KeepReports 10]; 0 deletes all eligible top-level TRX.",
         "-Install|-Uninstall: owned User PATH registration only; explicit action, no file replacement.",
         "Exit 0 healthy, 1 failure, 2 invalid; native nonzero preserved; timeout 124, output limit 125.",
-        "Runner Auto|VSTest|MTP; actual MTP is a separate unverified gate. See README.md." }
+        "Runner Auto|VSTest|MTP; MTP requires its TRX extension and a separate runtime gate. See README.md." }
         }, 0);
     }
     else if (options.Flag("LastRun") || options.Get("RunId") != "")

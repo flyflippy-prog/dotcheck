@@ -2,7 +2,7 @@
 # Adapted from reference/powershell/dotcheck.tests.ps1 (SHA-256 in reference/manifest.json).
 # All 59 scenarios retained; native invocation and explicit owned-temp working directories.
 [CmdletBinding()]
-param([string]$Tool = (Join-Path $PSScriptRoot '../src/dotcheck/bin/Release/net10.0/dotcheck.exe'), [switch]$BaselineOnly)
+param([string]$Tool = (Join-Path $PSScriptRoot '../src/dotcheck/bin/Release/net11.0/dotcheck.exe'), [switch]$BaselineOnly)
 $ErrorActionPreference = 'Stop'
 $root = Join-Path ([IO.Path]::GetTempPath()) ('dotcheck-tests-' + [guid]::NewGuid().ToString('N'))
 [void](New-Item -ItemType Directory -Path $root)

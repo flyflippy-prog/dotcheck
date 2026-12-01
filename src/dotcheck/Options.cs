@@ -10,8 +10,8 @@ internal sealed class CliError(string code, object? diagnostic = null) : Excepti
 internal sealed class Options
 {
     readonly Dictionary<string, List<string>> values = new(StringComparer.OrdinalIgnoreCase);
-    static readonly HashSet<string> switches = new("Json Recurse FailOnSkipped Help Install Uninstall Build Run Clean NoRestore NoBuild LastRun".Split(' '), StringComparer.OrdinalIgnoreCase);
-    static readonly HashSet<string> names = new("Path Mode Test Top MaxChars StackLines Project Configuration Framework Filter Runner DotnetArgs TimeoutSeconds ResultsDirectory LogPath JournalPath RunId HeartbeatSeconds Reason LockRoot MaxWarningDiagnostics KeepReports MaxLogMiB NotBefore MaxFiles MaxFileMiB".Split(' ').Concat(switches), StringComparer.OrdinalIgnoreCase);
+    static readonly HashSet<string> switches = new("Json Recurse FailOnSkipped Help Version Install Uninstall Build Run Clean NoRestore NoBuild LastRun CheckReuse".Split(' '), StringComparer.OrdinalIgnoreCase);
+    static readonly HashSet<string> names = new("Path Mode Test Top MaxChars StackLines Project Configuration Framework Filter Runner DotnetArgs TimeoutSeconds ResultsDirectory LogPath JournalPath RunId HeartbeatSeconds Reason LockRoot MaxWarningDiagnostics KeepReports MaxLogMiB NotBefore MaxFiles MaxFileMiB MaxOutputBytes".Split(' ').Concat(switches), StringComparer.OrdinalIgnoreCase);
     public string Get(string key, string fallback = "") => values.TryGetValue(key, out var v) ? v.Last() : fallback;
     public bool Has(string key) => values.ContainsKey(key);
     public bool Flag(string key) => bool.TryParse(Get(key), out var b) && b;
@@ -45,6 +45,7 @@ internal sealed class Options
     }
     public int Top => Number("Top", 5, 1, 100);
     public int MaxChars => Number("MaxChars", 350, 32, 4096);
+    public int MaxOutputBytes => Number("MaxOutputBytes", int.MaxValue, 1024, int.MaxValue);
     public int StackLines => Number("StackLines", 0, 0, 20);
     public int MaxFiles => Number("MaxFiles", 100, 1, 10000);
     public long MaxFileBytes => (long)Number("MaxFileMiB", 128, 1, 1024) * 1048576;
@@ -156,6 +157,16 @@ internal sealed class Options
     static bool IsOption(string s, string key) => s.StartsWith('-') && (key.Equals("Path", StringComparison.OrdinalIgnoreCase) || names.Contains(s.TrimStart('-').Split(':')[0]) || s is "-p" or "-h" or "-?");
     public void Validate()
     {
+        _ = MaxOutputBytes;
+        if (Flag("Version"))
+        {
+            if (values.Keys.Any(k => !new[] { "Version", "Json", "MaxOutputBytes" }.Contains(k, StringComparer.OrdinalIgnoreCase)))
+            {
+                throw new CliError("invalid_arguments");
+            }
+            return;
+        }
+
         if (new[] { "Build", "Run", "Clean", "Install", "Uninstall", "LastRun" }.Count(Flag) + (Get("RunId") != "" ? 1 : 0) > 1)
         {
             throw new CliError("invalid_arguments", new Dictionary<string, object?> { ["message"] = "Choose only one action: Install, Uninstall, Build, Run, Clean, LastRun or RunId." });
@@ -197,6 +208,10 @@ internal sealed class Options
         }
 
         bool runner = Flag("Build") || Flag("Run"), journal = Flag("LastRun") || Get("RunId") != "";
+        if (Flag("CheckReuse") && !journal)
+        {
+            throw new CliError("invalid_arguments");
+        }
         if (runner && (Array("Path").Length > 0 || Get("JournalPath") != "" && string.IsNullOrWhiteSpace(Get("Reason"))))
         {
             throw new CliError("invalid_arguments");

@@ -6,7 +6,7 @@ $root=Join-Path ([IO.Path]::GetTempPath()) ('dotcheck публикация '+[gu
 $native=Join-Path $root 'dotcheck.exe';Copy-Item -LiteralPath $Tool -Destination $native
 $project=Join-Path $root 'проект с пробелами';[void](New-Item -ItemType Directory $project)
 Copy-Item (Join-Path $PSScriptRoot 'NativeSmoke/*.cs*') $project
-[IO.File]::WriteAllText((Join-Path $root 'global.json'),'{"sdk":{"version":"10.0.402","rollForward":"disable"}}')
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../global.json') -Destination $root
 Copy-Item (Join-Path $PSScriptRoot 'fixtures/passed.trx') (Join-Path $root 'отчёт.trx')
 $oldPath=$env:PATH;$oldRoot=$env:DOTNET_ROOT
 $sdkDirectory=Split-Path (Get-Command dotnet -CommandType Application|Select-Object -First 1).Source
@@ -27,6 +27,7 @@ try{
     $r=Invoke-Native @('-Path','отчёт.trx','-Json');Assert ($r.exit -eq 0) 'self-contained reader without dotnet or pwsh PATH'
     $version=([Diagnostics.FileVersionInfo]::GetVersionInfo($native).FileVersion -split '\.')[0..2] -join '.'
     $r=Invoke-Native @('-Help','-Json');Assert ($r.exit -eq 0 -and $r.value.help[0].StartsWith("dotcheck $version ")) 'Help matches executable version'
+    $r=Invoke-Native @('--version','-Json');Assert ($r.exit -eq 0 -and $r.value.toolVersion -eq $version -and $r.value.runtimeId -eq 'win-x64') 'version without child SDK'
     $env:PATH=$sdkDirectory+[IO.Path]::PathSeparator+(Join-Path $env:WINDIR 'System32');$env:DOTNET_ROOT=$sdkDirectory
     $journal=Join-Path $root 'journal.jsonl'
     $r=Invoke-Native @('-Run','-Project',(Join-Path $project 'NativeSmoke.csproj'),'-Filter','FullyQualifiedName~BclArithmetic','-Configuration','Release','-ResultsDirectory','отчёты','-JournalPath',$journal,'-Reason','Unicode SDK selection smoke','-FailOnSkipped','-Json')
@@ -34,8 +35,11 @@ try{
     $entries=@(Get-Content -LiteralPath $journal|ForEach-Object { $_|ConvertFrom-Json })
     Assert ($entries.Count -eq 2 -and @($entries|Where-Object { $_.toolVersion -ne $version -or $_.schemaVersion -ne 1 }).Count -eq 0) 'new journal version matches executable and retains schema 1'
     Assert ($r.value.reports[0].StartsWith((Join-Path $root 'отчёты'))) 'relative results directory uses caller cwd'
+    Assert ($r.value.provenance.sdkVersion -and $r.value.reportIdentities[0].sha256) 'SDK observation and report hash'
+    $failure=Invoke-Native @('-Run','-Project',(Join-Path $project 'NativeSmoke.csproj'),'-Filter','FullyQualifiedName~ExplicitlySelectedFailure','-Configuration','Release','-NoBuild','-ResultsDirectory','failure','-Json')
+    Assert ($failure.exit -eq 1 -and $failure.value.failed -eq 1 -and $failure.value.outcome -eq 'tests_failed' -and $failure.value.fact -like '*Synthetic intentional*') 'published real failing VSTest'
     $env:PATH=Join-Path $env:WINDIR 'System32';$env:DOTNET_ROOT=Join-Path $root 'absent-runtime'
-    $r=Invoke-Native @('-LastRun','-JournalPath',$journal,'-Json');Assert ($r.exit -eq 0 -and $r.value.reportVerification -eq 'checked') 'journal replay needs neither dotnet nor pwsh'
+    $r=Invoke-Native @('-LastRun','-JournalPath',$journal,'-Json');Assert ($r.exit -eq 0 -and $r.value.reportVerification -eq 'checked' -and $r.value.reportIdentityVerification -eq 'matched') 'journal replay needs neither dotnet nor pwsh'
     # Command precedence is observed in an isolated process PATH; registration itself is tested through the fake environment.
     $pwsh=(Get-Process -Id $PID).Path
     $env:PATH=$root

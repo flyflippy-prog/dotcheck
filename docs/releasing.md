@@ -2,8 +2,9 @@
 
 ## Version and verification
 
-Update the version in the project, Help, and new journal records together. Journal
-schemaVersion is independent of the application version. Update CHANGELOG.md and
+Update the version in the project. Help, `--version` and new journal records
+derive their version from the build. Journal schemaVersion is independent of the
+application version. Update CHANGELOG.md and
 `.github/release-notes.md` for the release.
 
 Use a clean source revision and a new package directory:

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <Version>1.0.0</Version>
@@ -22,7 +22,6 @@
     <!-- LibraryImport generates unsafe marshalling stubs; product code has no handwritten unsafe blocks. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <DebugType>embedded</DebugType>
-    <InvariantGlobalization>true</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <EventSourceSupport>false</EventSourceSupport>
     <TieredPGO>false</TieredPGO>
@@ -31,5 +30,6 @@
     <EnableAotAnalyzer>true</EnableAotAnalyzer>
     <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
     <IlcOptimizationPreference>Speed</IlcOptimizationPreference>
+    <LangVersion>15</LangVersion>
   </PropertyGroup>
 </Project>

@@ -296,7 +296,7 @@ internal static class Journal
             p["startEventMissing"] = true;
         }
 
-        foreach (var field in new[] { "project", "reason", "filter", "configuration", "framework", "runner", "verb" })
+        foreach (var field in new[] { "project", "reason", "filter", "configuration", "framework", "runner", "verb", "toolVersion", "toolBuildId", "toolRuntimeId", "toolBuildMode" })
         {
             if (Has(run.Start, field))
             {
@@ -312,7 +312,38 @@ internal static class Journal
             p["status"] = Text(saved, "status");
             p["outcome"] = Output.Safe(Text(saved, "outcome"), o.MaxChars);
             p["recordedExit"] = code;
-            foreach (var field in new[] { "seconds", "total", "passed", "failed", "skipped", "warningDiagnostics", "errorDiagnostics", "nativeExit", "processTreeCompleted" })
+            foreach (var field in new[] { "fact", "condition" })
+            {
+                if (Has(saved, field))
+                {
+                    p[field] = Output.Safe(Text(saved, field), o.MaxChars);
+                }
+            }
+            if (saved["causes"] is JsonArray causes)
+            {
+                p["causes"] = causes.Take(11).Select(c => Output.Safe(c?.ToString(), 48)).ToArray();
+            }
+            if (saved["secondaryConditions"] is JsonArray conditions)
+            {
+                p["secondaryConditions"] = conditions.Take(4).Select(c => Output.Safe(c?.ToString(), 48)).ToArray();
+            }
+            if (saved["provenance"] is JsonObject provenance)
+            {
+                var metadata = new Dictionary<string, object?>();
+                foreach (string key in new[] { "projectSha256", "gitHead", "sdkVersion", "sdkEvidence" })
+                {
+                    if (Has(provenance, key))
+                    {
+                        metadata[key] = RunProvenance.String(provenance, key) is { } value ? Output.Safe(value, 100) : null;
+                    }
+                }
+                if (provenance["gitDirty"] is JsonValue dirty && dirty.TryGetValue<bool>(out bool isDirty))
+                {
+                    metadata["gitDirty"] = isDirty;
+                }
+                p["provenance"] = metadata;
+            }
+            foreach (var field in new[] { "seconds", "nativeSeconds", "childExit", "total", "passed", "failed", "skipped", "warningDiagnostics", "errorDiagnostics", "nativeExit", "processTreeCompleted" })
             {
                 if (Has(saved, field))
                 {
@@ -331,9 +362,9 @@ internal static class Journal
             }
             var diagnostics = new List<Dictionary<string, object?>>();
             string mode = o.Mode.ToLowerInvariant();
-            if (saved["items"] is JsonArray items)
+            if (saved["items"] is JsonArray || saved["errorItems"] is JsonArray || saved["warningItems"] is JsonArray)
             {
-                foreach (var item in items)
+                foreach (var item in new[] { "items", "errorItems", "warningItems" }.SelectMany(key => saved[key] as JsonArray ?? []))
                 {
                     if (item is not JsonObject || !Has(item, "code"))
                     {
@@ -386,6 +417,10 @@ internal static class Journal
             if (mode is "errors" or "warnings")
             {
                 p["diagnosticsAvailable"] = diagnostics.Count > 0;
+                if (Number(saved[mode == "errors" ? "errorDiagnostics" : "warningDiagnostics"], out long count))
+                {
+                    p["omitted"] = Math.Max(0, count - diagnostics.Count);
+                }
             }
 
             if (Has(saved, "log"))
@@ -402,7 +437,12 @@ internal static class Journal
             p["reports"] = reports.Select(s => Output.Safe(s, o.MaxChars)).ToArray();
             if (reports.Length > 0)
             {
-                var result = new ReportReader(o.Copy(mode is "errors" or "warnings" ? "Summary" : o.Mode, reports, Time(run.Start["startedUtc"]))).Read();
+                var expected = saved["reportIdentities"] as JsonArray;
+                var result = new ReportReader(o.Copy(mode is "errors" or "warnings" ? "Summary" : o.Mode, reports, Time(run.Start["startedUtc"])), identify: expected != null).Read();
+                if (expected != null)
+                {
+                    p["reportIdentityVerification"] = VerifyIdentities(expected, reports, result.Reports);
+                }
                 p["inspection"] = result.Payload;
                 p["reportVerification"] = result.Exit == 0 ? "checked" : "failed";
                 if (result.Exit != 0)
@@ -437,7 +477,37 @@ internal static class Journal
                 }
             }
         }
+        if (o.Flag("CheckReuse"))
+        {
+            p["reuse"] = RunProvenance.Reuse(run.Start, run.Finish?["result"]);
+        }
         p["exit"] = code;
         return (p, code);
+    }
+
+    static string VerifyIdentities(JsonArray expected, string[] paths, List<Report> current)
+    {
+        var actual = current.ToDictionary(r => r.Path, r => r.Sha256, StringComparer.OrdinalIgnoreCase);
+        var indices = new HashSet<long>();
+        bool unknown = false;
+        foreach (var entry in expected)
+        {
+            if (entry is not JsonObject identity || !Number(identity["reportIndex"], out long index) ||
+                index < 0 || index >= paths.Length || !indices.Add(index) ||
+                Text(identity, "sha256") is not { Length: 64 } hash || !hash.All(Uri.IsHexDigit))
+            {
+                unknown = true;
+                continue;
+            }
+            if (!actual.TryGetValue(paths[index], out var observed) || observed == null)
+            {
+                unknown = true;
+            }
+            else if (!hash.Equals(observed, StringComparison.OrdinalIgnoreCase))
+            {
+                return "changed";
+            }
+        }
+        return !unknown && indices.Count == paths.Length ? "matched" : "unknown";
     }
 }

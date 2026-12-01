@@ -18,6 +18,7 @@
 *.snupkg
 *.trx
 !tests/fixtures/*.trx
+!tests/fixtures/agent/*.trx
 
 # Local credentials and signing material. Synthetic fixtures remain versioned.
 .env

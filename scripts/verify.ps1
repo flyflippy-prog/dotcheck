@@ -30,7 +30,7 @@ try {
 
     Invoke-Checked dotnet @('build', 'dotcheck.slnx', '-c', 'Release', '-m:1', '/nodeReuse:false')
     Invoke-Checked dotnet @('format', 'whitespace', 'dotcheck.slnx', '--verify-no-changes', '--no-restore')
-    Invoke-Checked (Join-Path $repo 'tests/dotcheck.tests/bin/Release/net10.0/dotcheck.tests.exe') @('tests/fixtures')
+    Invoke-Checked (Join-Path $repo 'tests/dotcheck.tests/bin/Release/net11.0/dotcheck.tests.exe') @('tests/fixtures')
     foreach ($project in @('tests/Simulator/Simulator.csproj', 'tests/CancelGate/CancelGate.csproj')) {
         Invoke-Checked dotnet @('build', $project, '-c', 'Release', '-m:1', '/nodeReuse:false')
     }
