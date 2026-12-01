@@ -77,13 +77,13 @@ internal static partial class Output
 
     [GeneratedRegex(@"[\p{Cc}\p{Cf}\s]+", RegexOptions.CultureInvariant, 250)]
     private static partial Regex Whitespace();
-    public static void Emit(Dictionary<string, object?> p, Options o)
+    public static void Emit(Dictionary<string, object?> p, Options o, string? reportEvidence = null)
     {
         var full = p;
         bool compactRun = o.CompactRunOutput && p.ContainsKey("phase") && p.ContainsKey("outcome");
         if (compactRun)
         {
-            p = CompactRun(p);
+            p = CompactRun(p, reportEvidence);
         }
         bool json = o.Flag("Json");
         string Render(Dictionary<string, object?> result)
@@ -201,7 +201,7 @@ internal static partial class Output
         return string.Join(' ', parts);
     }
 
-    internal static Dictionary<string, object?> CompactRun(Dictionary<string, object?> full)
+    internal static Dictionary<string, object?> CompactRun(Dictionary<string, object?> full, string? reportEvidence = null)
     {
         var result = new Dictionary<string, object?>();
         void Copy(params string[] keys)
@@ -236,14 +236,8 @@ internal static partial class Output
         {
             static bool CanShowPath(string path) => path.Length is > 0 and <= 4096 &&
                 !path.Any(char.IsControl) && Redact(path) == path;
-            var reports = full.GetValueOrDefault("reports") as string[] ?? [];
-            var issuePath = issues?.FirstOrDefault()?.GetValueOrDefault("reportPath") as string;
-            var items = full.GetValueOrDefault("items") as List<Dictionary<string, object?>>;
-            var failedReport = items?.FirstOrDefault()?.GetValueOrDefault("report") as string;
-            var report = reports.FirstOrDefault(path => CanShowPath(path) &&
-                (path == issuePath || Path.GetFileName(path) == failedReport)) ?? reports.FirstOrDefault(CanShowPath);
-            if (report != null)
-                result["report"] = report;
+            if (reportEvidence != null && CanShowPath(reportEvidence) && File.Exists(reportEvidence))
+                result["report"] = reportEvidence;
             else if (full.GetValueOrDefault("log") is string log && CanShowPath(log) &&
                 full.GetValueOrDefault("condition") as string != "log_write_failed" &&
                 !(full.GetValueOrDefault("secondaryConditions") is string[] secondary && secondary.Contains("log_write_failed")) &&

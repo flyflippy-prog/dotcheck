@@ -12,6 +12,7 @@ try
     options = Options.Parse(args);
     options.Validate();
     (Dictionary<string, object?> Payload, int Exit) result;
+    string? reportEvidence = null;
     if (options.Flag("Version"))
     {
         result = (ToolIdentity.Describe(), 0);
@@ -46,7 +47,7 @@ try
     }
     else if (options.Flag("Build") || options.Flag("Run"))
     {
-        result = Runner.Run(options);
+        result = Runner.Run(options, out reportEvidence);
     }
     else if (options.Flag("Clean"))
     {
@@ -61,7 +62,7 @@ try
         var r = new ReportReader(options).Read();
         result = (r.Payload, r.Exit);
     }
-    Output.Emit(result.Payload, options);
+    Output.Emit(result.Payload, options, reportEvidence);
     return result.Exit;
 }
 catch (Exception e)

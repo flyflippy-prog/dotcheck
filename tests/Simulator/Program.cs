@@ -70,6 +70,24 @@ if (mode == "manywarnings")
 if (mode == "compilerzero") { Console.WriteLine("file.cs(1,2): error CS0001: synthetic compiler failure with zero exit"); return 0; }
 if (mode == "argv") { File.WriteAllText(pidFile + ".args", System.Text.Json.JsonSerializer.Serialize(args)); return 0; }
 if (mode == "missing") return 0;
+if (mode == "same-name-reports")
+{
+    int index = Array.IndexOf(args, "--results-directory");
+    string root = args[index + 1];
+    foreach (string project in new[] { "a-passing", "z-failing" })
+    {
+        string directory = Path.Combine(root, project);
+        Directory.CreateDirectory(directory);
+        string report = Path.Combine(directory, "shared.trx");
+        bool failed = project == "z-failing";
+        string outcome = failed ? "Failed" : "Passed";
+        string detail = failed ? "<Output><ErrorInfo><Message>Synthetic failure</Message></ErrorInfo></Output>" : "";
+        var time = DateTimeOffset.UtcNow.ToString("o");
+        File.WriteAllText(report, $"<TestRun><Times start='{time}' finish='{time}'/><Results><UnitTestResult testName='Synthetic.Native' outcome='{outcome}'>{detail}</UnitTestResult></Results><ResultSummary outcome='{(failed ? "Failed" : "Completed")}'><Counters total='1' passed='{(failed ? 0 : 1)}' failed='{(failed ? 1 : 0)}' notExecuted='0'/></ResultSummary></TestRun>");
+        Console.WriteLine("Results File: " + report);
+    }
+    return 1;
+}
 if (mode is "stale" or "invalid" or "invalidnonzero" or "trxpass" or "warnpass" or "nonzero" or "skip" or "testfail" or "counterconflict")
 {
     string? directory = null;

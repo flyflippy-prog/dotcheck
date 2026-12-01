@@ -23,6 +23,33 @@ function Assert([bool]$Pass, [string]$Name) {
     if (!$Pass) { throw "FAIL $Name" }
     $script:checks++
 }
+function Read-ReplayArgv([string]$Command) {
+    $tokens = $errors = $null
+    $ast = [System.Management.Automation.Language.Parser]::ParseInput($Command, [ref]$tokens, [ref]$errors)
+    if ($errors -or $ast.EndBlock.Statements.Count -ne 1 -or $ast.EndBlock.Statements[0] -isnot [System.Management.Automation.Language.PipelineAst]) {
+        throw 'Expected one replay pipeline'
+    }
+    $pipeline = $ast.EndBlock.Statements[0]
+    if ($pipeline.PipelineElements.Count -ne 1 -or $pipeline.PipelineElements[0] -isnot [System.Management.Automation.Language.CommandAst]) {
+        throw 'Expected one replay command'
+    }
+    $node = $pipeline.PipelineElements[0]
+    if ($node.Extent.Text -cne $Command -or $node.InvocationOperator -ne 'Unknown' -or
+        $node.Redirections.Count -ne 0 -or $node.GetCommandName() -cne 'dotcheck') {
+        throw 'Unexpected replay executable or syntax'
+    }
+    foreach ($element in ($node.CommandElements | Select-Object -Skip 1)) {
+        if ($element -is [System.Management.Automation.Language.CommandParameterAst] -and !$element.Argument) {
+            $element.Extent.Text
+        } elseif ($element -is [System.Management.Automation.Language.StringConstantExpressionAst]) {
+            $element.Value
+        } elseif ($element -is [System.Management.Automation.Language.ConstantExpressionAst] -and $element.Value -is [int]) {
+            $element.Extent.Text
+        } else {
+            throw 'Unexpected replay argument expression'
+        }
+    }
+}
 try{
     $env:PATH=[IO.Path]::GetFullPath((Split-Path $sim))+[IO.Path]::PathSeparator+$oldPath
     $env:DOTCHECK_SIM_CASE='compilerzero'
@@ -58,10 +85,25 @@ try{
                 $initial.nextCommand -match '-Mode Detail -Test') 'multiline failure is redacted before replay and rendering'
         }
         $launchCount = @(Get-Content -LiteralPath $launches).Count
-        Assert ($initial.nextCommand.Contains("'" + $journal.Replace("'", "''") + "'")) "replay command quotes journal $($case.name)"
-        $text = & $Tool -RunId $initial.runId -JournalPath $journal
+        $replayMode = switch ($case.name) {
+            warnpass { 'Warnings' }
+            skip { 'Skipped' }
+            testfail { 'Detail' }
+            nonzero { 'RunErrors' }
+            default { 'Summary' }
+        }
+        $expected = @('-RunId', $initial.runId, '-JournalPath', $journal, '-Mode', $replayMode)
+        if ($case.name -eq 'testfail') { $expected += @('-Test', 'Synthetic.Native') }
+        $expected += @('-Top', '5')
+        if ($case.name -eq 'testfail') { $expected += @('-StackLines', '3') }
+        $replayArgv = @(Read-ReplayArgv $initial.nextCommand)
+        Assert (($replayArgv -join "`0") -ceq ($expected -join "`0")) "generated replay argv $($case.name)"
+        $text = & $Tool @replayArgv
         Assert ($LASTEXITCODE -eq $case.exit -and ($text -join "`n") -match [regex]::Escape($initial.runId) -and
             ($text -join "`n") -match "outcome=$($case.outcome)" -and @(Get-Content -LiteralPath $launches).Count -eq $launchCount) "replay command, quoted path and no rerun $($case.name)"
+        if ($case.name -eq 'testfail') {
+            Assert (($text -join "`n") -match 'at Synthetic.Native') 'generated replay retrieves stack'
+        }
         $saved = & $Tool -RunId $initial.runId -JournalPath $journal -Json | ConvertFrom-Json
         Assert ($LASTEXITCODE -eq $case.exit -and $saved.recordedExit -eq $case.exit -and $saved.nativeExit -eq $case.native -and
             $saved.outcome -eq $case.outcome -and $saved.fact) "saved JSON $($case.name)"
@@ -103,6 +145,14 @@ try{
             }
         }
     }
+
+    $env:DOTCHECK_SIM_CASE = 'same-name-reports'
+    $duplicateDir = Join-Path $root 'duplicate report names'
+    $duplicateArgs = @('-Run','-Project',$project,'-ResultsDirectory',$duplicateDir)
+    $value = & $Tool @duplicateArgs -Json -Compact | ConvertFrom-Json
+    Assert ($LASTEXITCODE -eq 1 -and $value.outcome -eq 'tests_failed' -and
+        $value.report -eq (Join-Path $duplicateDir 'z-failing/shared.trx') -and
+        [IO.File]::Exists((Join-Path $duplicateDir 'a-passing/shared.trx'))) 'compact selects exact failure among duplicate report names'
 
     $env:DOTCHECK_SIM_CASE = 'compactcompiler'
     foreach ($json in @($false, $true)) {

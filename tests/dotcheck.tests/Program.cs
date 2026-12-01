@@ -49,6 +49,18 @@ var compactSuccess = new Dictionary<string, object?> { ["outcome"] = "passed", [
 Check(Equals(Output.CompactRun(compactSuccess)["warningDiagnostics"], 1), "compact success retains warnings");
 compactSuccess["warningDiagnostics"] = 0;
 Check(!Output.CompactRun(compactSuccess).ContainsKey("warningDiagnostics"), "compact success omits zero warnings");
+string evidenceLog = Path.Combine(root, "owned.log");
+File.WriteAllText(evidenceLog, "synthetic");
+var missingReport = Path.Combine(root, "absent.trx");
+var evidenceSource = new Dictionary<string, object?>
+{
+    ["outcome"] = "tests_failed",
+    ["reports"] = new[] { evidenceLog, missingReport },
+    ["log"] = evidenceLog
+};
+var evidenceProjection = Output.CompactRun(evidenceSource, missingReport);
+Check(!evidenceProjection.ContainsKey("report") && Equals(evidenceProjection["log"], evidenceLog),
+    "compact uses existing log when exact report is missing");
 foreach (string outcome in new[] { "skipped_disallowed", "timeout", "report_invalid" })
 {
     var failure = new Dictionary<string, object?>

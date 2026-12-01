@@ -25,8 +25,8 @@ previous detailed text. `-Json` emits the full JSON contract and adding
 Other modes keep their detailed output. Journal inspection can retrieve more
 evidence from the same journal. Failure summaries include a run ID when the
 journal record was saved. Successful summaries include nonzero warning counts.
-Without a saved journal record, a failure summary can include one report from
-the current invocation or an available log path for follow-up inspection.
+Without a saved journal record, a failure summary can include the existing TRX
+associated with the diagnostic or an available log path for follow-up inspection.
 
 Stdout is UTF-8. When `-MaxOutputBytes` would be exceeded, text or JSON is
 re-rendered with the verdict, reason and run ID when available. `hiddenRecords`
