@@ -2,15 +2,17 @@
 
 ## ZIP distribution
 
-Download the [Windows x64 ZIP](https://github.com/flyflippy-prog/dotcheck/releases/download/v1.1.0/dotcheck-1.1.0-win-x64.zip) and [SHA-256 file](https://github.com/flyflippy-prog/dotcheck/releases/download/v1.1.0/dotcheck-1.1.0-win-x64.zip.sha256) for v1.1.0 into a new directory. In that directory:
+This guide targets v1.2.0. Before publication, use the [latest published release](https://github.com/flyflippy-prog/dotcheck/releases/latest) and its matching guide.
+
+Download the [Windows x64 ZIP](https://github.com/flyflippy-prog/dotcheck/releases/download/v1.2.0/dotcheck-1.2.0-win-x64.zip) and [SHA-256 file](https://github.com/flyflippy-prog/dotcheck/releases/download/v1.2.0/dotcheck-1.2.0-win-x64.zip.sha256) for v1.2.0 into a new directory. In that directory:
 
 ```powershell
-$zip = '.\dotcheck-1.1.0-win-x64.zip'
+$zip = '.\dotcheck-1.2.0-win-x64.zip'
 $expected = ((Get-Content -LiteralPath "$zip.sha256" -Raw).Trim() -split '\s+')[0]
 if ($expected -notmatch '^[0-9a-fA-F]{64}$' -or (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw 'ZIP checksum mismatch' }
-if (Test-Path '.\dotcheck-1.1.0-win-x64') { throw 'Choose a new extraction directory' }
+if (Test-Path '.\dotcheck-1.2.0-win-x64') { throw 'Choose a new extraction directory' }
 Expand-Archive -LiteralPath $zip -DestinationPath .
-$dc = (Resolve-Path '.\dotcheck-1.1.0-win-x64\dotcheck.exe').Path
+$dc = (Resolve-Path '.\dotcheck-1.2.0-win-x64\dotcheck.exe').Path
 & $dc --version -Json
 ```
 
@@ -20,13 +22,13 @@ examples. Build/Run use your project's SDK. PATH registration is optional.
 
 Keep LICENSE, NOTICE, both DOTNET license/notice files, and the documentation
 with the executable. Extract each version into a separate directory. For v1.0.0,
-see the [original installation guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.0.0/docs/installation.md).
+see the [original installation guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.0.0/docs/installation.md). For v1.1.0, see its [installation guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.1.0/docs/installation.md).
 
 Run the executable by its full path, or register the directory for the current user:
 
 ```powershell
-& 'C:\tools\dotcheck\dotcheck-1.1.0-win-x64\dotcheck.exe' -Help
-& 'C:\tools\dotcheck\dotcheck-1.1.0-win-x64\dotcheck.exe' -Install
+& 'C:\tools\dotcheck\dotcheck-1.2.0-win-x64\dotcheck.exe' -Help
+& 'C:\tools\dotcheck\dotcheck-1.2.0-win-x64\dotcheck.exe' -Install
 ```
 
 `-Install` registers the current executable's directory in User PATH and records
@@ -64,7 +66,7 @@ Local manifest validation and installation tests do not establish catalog availa
 For a manually registered copy:
 
 ```powershell
-& 'C:\tools\dotcheck\dotcheck-1.1.0-win-x64\dotcheck.exe' -Uninstall
+& 'C:\tools\dotcheck\dotcheck-1.2.0-win-x64\dotcheck.exe' -Uninstall
 ```
 
 This removes owned registration, not files. Stop active runs before removing the

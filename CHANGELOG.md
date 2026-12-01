@@ -2,6 +2,39 @@
 
 This changelog records user-facing changes and compatibility notes for dotcheck.
 
+## 1.2.0
+
+A concise first response for .NET test runs, with detailed diagnostics available
+on demand from saved evidence.
+
+### Added
+
+- `-Run -Full` requests the previous detailed text format.
+- `-Run -Json -Compact` requests outcome-specific summary fields in JSON.
+- `--version -Json` advertises the `compactRun` capability.
+
+### Changed
+
+- `-Run` in Summary mode now defaults to compact text. Successful summaries
+  retain nonzero warning counts; failures retain the verdict, actionable facts
+  and a saved run ID when available.
+- Compact summaries preserve relevant secondary causes, counter differences,
+  compiler codes and locations, and process-state information. Under
+  `-MaxOutputBytes`, short facts are considered before long messages.
+- Without a saved journal record, a compact failure can identify an existing
+  diagnostic TRX by its exact path or an available log for follow-up inspection.
+
+### Compatibility
+
+- Text consumers that expect the previous Summary layout should add `-Full`.
+  Plain `-Json` retains the full JSON contract; explicit diagnostic modes stay
+  detailed. Output selection does not change native execution, exit semantics
+  or journal schema 1.
+- The release remains a self-contained managed Windows x64 ZIP with .NET 11.
+  No general token-saving or speedup claim is made.
+
+[Usage](docs/usage.md) · [Compatibility contract](docs/compatibility.md)
+
 ## 1.1.0
 
 Start triage from the failed check's first response and revisit the same

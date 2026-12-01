@@ -1,7 +1,7 @@
 # dotcheck compatibility contract
 
-This contract describes v1.1.0. Use the [v1.0.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.0.0/docs/compatibility.md)
-for older installations. New options and fields are not a promise of availability
+This contract describes v1.2.0. For older installations use the [v1.1.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.1.0/docs/compatibility.md)
+or the [v1.0.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.0.0/docs/compatibility.md). New options and fields are not a promise of availability
 in earlier releases.
 
 The baseline is captured PowerShell 1.1.2 source, SHA-256
@@ -18,7 +18,7 @@ preserved except for the deliberate fixes below. JSON uses stdout; heartbeats
 report elapsed time on stderr. Diagnostic selection does not change the result.
 Optional raw logs may contain secrets.
 
-On builds advertising the `compactRun` capability and `-Full` in help,
+Starting in v1.2.0 (the `compactRun` capability and `-Full` in help),
 `-Run` in Summary mode emits compact text by default. Use `-Full` for the
 previous detailed text. `-Json` emits the full JSON contract and adding
 `-Compact` selects the same outcome-specific summary fields as compact text.

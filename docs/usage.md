@@ -1,7 +1,8 @@
 # Using dotcheck
 
-Examples target v1.1.0. For the previous release, see the
-[v1.0.0 usage guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.0.0/docs/usage.md).
+Examples target v1.2.0 unless a version is explicitly pinned. For earlier releases,
+see the [v1.1.0 usage guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.1.0/docs/usage.md)
+or [v1.0.0 usage guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.0.0/docs/usage.md).
 
 dotcheck turns .NET build/test output and TRX reports into a result you can act on.
 It is useful when you need a quick answer, a focused diagnostic, or a result that
@@ -98,6 +99,12 @@ Choose the actual start of your run. Freshness checks examine file and report
 timestamps; they do not prove that the current sources produced a report.
 
 ## Keep useful context for a coding agent
+
+With v1.2.0, Run Summary defaults to compact text. Request `-Full` for the
+previous detailed text, `-Json` for full JSON, or `-Json -Compact` for concise JSON.
+Use a journal for exact follow-up inspection by `-RunId`. When a journal entry
+was not saved, a failure summary may identify an existing diagnostic report
+or log. Explicit diagnostic modes keep their detailed output.
 
 Start with Summary or Failed, then request Detail only for the relevant test.
 `-Top` limits selected rows, `-MaxChars` bounds individual displayed text values,
@@ -215,7 +222,9 @@ jobs:
           retention-days: 7
 ```
 
-The pinned archive digest is specific to v1.1.0. Real TRX, journals and native
+This reader-only CI example intentionally pins the published v1.1.0 archive
+and its verified digest. To upgrade, use the new version-specific URL and
+verified digest together. The pinned archive digest is specific to v1.1.0. Real TRX, journals and native
 logs may contain sensitive data. Limit access and retention, and review artifacts
 before publication. `if: always()` does not override those confidentiality rules.
 

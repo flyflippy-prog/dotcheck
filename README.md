@@ -6,21 +6,25 @@ treated as invalid, so automation cannot mistake unconfirmed test execution for 
 
 **Windows x64 · Self-contained ZIP · Apache-2.0**
 
-[Download v1.1.0](https://github.com/flyflippy-prog/dotcheck/releases/tag/v1.1.0) · [Quick start](#quick-start) · [CLI reference](docs/compatibility.md)
+[Latest published release](https://github.com/flyflippy-prog/dotcheck/releases/latest) · [Quick start](#quick-start) · [CLI reference](docs/compatibility.md)
 
 [Usage](docs/usage.md) · [Installation](docs/installation.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Actions](https://github.com/flyflippy-prog/dotcheck/actions) · [Releases](https://github.com/flyflippy-prog/dotcheck/releases)
 
 ## Quick start
 
-Download the [Windows x64 ZIP](https://github.com/flyflippy-prog/dotcheck/releases/download/v1.1.0/dotcheck-1.1.0-win-x64.zip) and [SHA-256 file](https://github.com/flyflippy-prog/dotcheck/releases/download/v1.1.0/dotcheck-1.1.0-win-x64.zip.sha256) for v1.1.0 into a new directory. In that directory:
+These instructions target v1.2.0. If it is not published yet, use the
+[latest published release](https://github.com/flyflippy-prog/dotcheck/releases/latest)
+and its versioned documentation.
+
+Download the [Windows x64 ZIP](https://github.com/flyflippy-prog/dotcheck/releases/download/v1.2.0/dotcheck-1.2.0-win-x64.zip) and [SHA-256 file](https://github.com/flyflippy-prog/dotcheck/releases/download/v1.2.0/dotcheck-1.2.0-win-x64.zip.sha256) for v1.2.0 into a new directory. In that directory:
 
 ```powershell
-$zip = '.\dotcheck-1.1.0-win-x64.zip'
+$zip = '.\dotcheck-1.2.0-win-x64.zip'
 $expected = ((Get-Content -LiteralPath "$zip.sha256" -Raw).Trim() -split '\s+')[0]
 if ($expected -notmatch '^[0-9a-fA-F]{64}$' -or (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw 'ZIP checksum mismatch' }
-if (Test-Path '.\dotcheck-1.1.0-win-x64') { throw 'Choose a new extraction directory' }
+if (Test-Path '.\dotcheck-1.2.0-win-x64') { throw 'Choose a new extraction directory' }
 Expand-Archive -LiteralPath $zip -DestinationPath .
-$dc = (Resolve-Path '.\dotcheck-1.1.0-win-x64\dotcheck.exe').Path
+$dc = (Resolve-Path '.\dotcheck-1.2.0-win-x64\dotcheck.exe').Path
 & $dc --version -Json
 ```
 
@@ -39,7 +43,7 @@ Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/flyflippy-prog/dotchec
 ```
 
 Expected output (recorded on v1.0.0; the fixture and relevant reader interface
-remain available in v1.1.0):
+remain available in later releases):
 
 ```text
 FAIL matched=1 omitted=0
@@ -80,17 +84,27 @@ the compiler, test framework, debugger or CI system.
 
 ## Coding agents: run once, investigate the evidence
 
-With v1.1.0, `-MaxOutputBytes` bounds UTF-8 stdout (minimum 1024 bytes including
+Starting in v1.2.0, `-Run` defaults to compact Summary text. Use `-Full` for the
+previous detailed text, `-Json` for full structured output, or `-Json -Compact`
+for concise structured facts. Explicit diagnostic modes remain detailed.
+
+With v1.1.0+, `-MaxOutputBytes` bounds UTF-8 stdout (minimum 1024 bytes including
 the final newline). Compacted JSON retains the verdict, reason and run ID when
 available, and reports `outputTruncated` and `hiddenRecords`. Heartbeats stay on stderr.
 
 ```powershell
 New-Item -ItemType Directory -Force .\private-results | Out-Null
-& $dc -Run -Project .\tests\App.Tests\App.Tests.csproj -JournalPath .\private-results\runs.jsonl -Reason 'Investigate test failure' -MaxOutputBytes 4096 -Json
+& $dc -Run -Project .\tests\App.Tests\App.Tests.csproj -JournalPath .\private-results\runs.jsonl -Reason 'Investigate test failure' -MaxOutputBytes 4096
 ```
 
-If the run fails, use `nextCommand` when present, or select the attempt by
-`-RunId` to inspect saved evidence. This excerpt from a developer-recorded
+If the run fails, select the returned `runId` with `-RunId` and the same journal.
+For example (replace the placeholder with the returned ID):
+
+```powershell
+& $dc -RunId '<run-id>' -JournalPath .\private-results\runs.jsonl
+```
+
+Full JSON also provides `nextCommand` when available. This excerpt from a developer-recorded
 v1.1.0 synthetic failure is not the complete JSON response:
 
 ```json
@@ -118,8 +132,10 @@ and [CI examples](docs/usage.md#use-results-in-ci-and-scripts).
 
 ## Release compatibility
 
-The current release is [v1.1.0](https://github.com/flyflippy-prog/dotcheck/releases/tag/v1.1.0).
-For v1.0.0, use its [versioned documentation](https://github.com/flyflippy-prog/dotcheck/tree/v1.0.0).
+This source tree targets v1.2.0. See the [latest published release](https://github.com/flyflippy-prog/dotcheck/releases/latest) for availability.
+For older installations, use the versioned documentation for [v1.1.0](https://github.com/flyflippy-prog/dotcheck/tree/v1.1.0) or [v1.0.0](https://github.com/flyflippy-prog/dotcheck/tree/v1.0.0).
+Starting in v1.2.0, consumers relying on the previous Run Summary text layout
+should add `-Full`; plain `-Json` still uses the full contract.
 `--version`, `-MaxOutputBytes`, `-CheckReuse`, `nextCommand` and report identity
 verification are new in v1.1.0. Outcome classifications also changed; see the [release notes](https://github.com/flyflippy-prog/dotcheck/releases/tag/v1.1.0).
 
@@ -195,7 +211,7 @@ checks; the normal published smoke selects its passing test.
 Create a distributable ZIP in a new directory:
 
 ```powershell
-pwsh -NoProfile -File .\scripts\package.ps1 -OutputDirectory artifacts/dotcheck-1.1.0-win-x64
+pwsh -NoProfile -File .\scripts\package.ps1 -OutputDirectory artifacts/dotcheck-1.2.0-win-x64
 ```
 
 The release workflow tests the packaged executable and creates a draft GitHub
@@ -248,13 +264,13 @@ version or a compatible later release.
 - Modes: `-Mode Failed` for names; `Detail -Test <literal-substring>` for diagnostics; `Skipped`, `Slow`, and `RunErrors` for those specific questions.
 - `-Filter` selects tests to execute; `-Test` is a case-insensitive literal substring selecting diagnostic rows only. Diagnostic filters and modes never change overall health.
 - Bound rows and fields with `-Top` and `-MaxChars`. With v1.1.0+, use `-MaxOutputBytes` (minimum 1024 bytes including final newline) for a total UTF-8 stdout limit and check `outputTruncated` and `hiddenRecords`. Use `-StackLines` with Detail and `-Json` for processing.
-- On builds with `-Full` in help, `-Run` defaults to compact Summary text. Use `-Full` for detailed text, `-Json` for full JSON, or `-Json -Compact` for compact JSON. Supply a journal for follow-up inspection of saved evidence.
+- With v1.2.0+ (`compactRun` capability), `-Run` defaults to compact Summary text. Use `-Full` for detailed text, `-Json` for full JSON, or `-Json -Compact` for compact JSON. Supply a journal for follow-up inspection of saved evidence.
 - Use `-NotBefore <run-start>` when reading TRX to reject stale reports. Prefer exact current-run files. Path accepts separate array arguments and directories; recursion requires Recurse.
 - Preserve exit codes: reader 0/1/2 = healthy/failure/invalid; native nonzero exits are preserved; missing/empty/invalid TRX and unconfirmed runs must not count as success.
 - Choose `-TimeoutSeconds` and `-MaxLogMiB` for the gate; defaults are 600 seconds and 64 MiB. Timeout 124, output/diagnostic limit 125, and Ctrl+C 130 are not successful completion. More than 65,536 distinct compiler diagnostics returns condition=diagnostic_limit.
 - `processTreeCompleted=true` requires Job Object confirmation; false/null do not establish completed cleanup.
 - Use `-JournalPath <private-jsonl> -Reason <concrete-reason>` for execution evidence; new records carry a GUID runId.
-- With v1.1.0+, follow the failed run's `nextCommand` when available; otherwise read `dotcheck -RunId <id> -JournalPath <private-jsonl> -Mode Detail -Test <literal> -Top 1`. Inspection uses saved evidence without launching dotnet. `-LastRun` can select an unfinished attempt. A different agent needs the journal and access to TRX at recorded paths; a run ID is not a portable artifact.
+- With v1.1.0+, follow the failed run's `nextCommand` when available; for compact output use its saved `runId` and the same journal; otherwise read `dotcheck -RunId <id> -JournalPath <private-jsonl> -Mode Detail -Test <literal> -Top 1`. Inspection uses saved evidence without launching dotnet. `-LastRun` can select an unfinished attempt. A different agent needs the journal and access to TRX at recorded paths; a run ID is not a portable artifact.
 - Inspect `outcome`; with v1.1.0+, inspect `fact` and `causes` when present to distinguish native errors, invalid reports, failed tests, and policy rejections. Compare `nativeExit` with `exit`.
 - Inspection rechecks TRX freshness and preserves recorded failures. With v1.1.0+, check `reportIdentityVerification` to distinguish matched, changed or unknown content; it is separate from report health.
 - Journal `-Mode Errors` / `Warnings` shows retained compiler rows; missing rows mean unavailable evidence, not zero errors/warnings.

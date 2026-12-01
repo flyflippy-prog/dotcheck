@@ -21,7 +21,7 @@ Use a clean source revision and a new package directory:
 
 ```powershell
 pwsh -NoProfile -File .\scripts\verify.ps1 -RequireFileSymlink `
-  -PackageOutputDirectory artifacts/dotcheck-1.1.0-win-x64
+  -PackageOutputDirectory artifacts/dotcheck-1.2.0-win-x64
 ```
 
 This packages the managed Windows x64 executable and tests that binary. Release
