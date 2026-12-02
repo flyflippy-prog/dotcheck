@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
@@ -91,8 +92,10 @@ internal static partial class Runner
         NativeCapture? capture = null;
         Task[] readers = [];
         using var cancellation = new CancellationTokenSource();
-        int cancelled = 0;
-        ConsoleCancelEventHandler cancel = (_, e) => { e.Cancel = true; Interlocked.Exchange(ref cancelled, 1); };
+        using var stopRequested = new CancellationTokenSource();
+        ConsoleCancelEventHandler cancel = (_, e) => { e.Cancel = true; stopRequested.Cancel(); };
+        using var terminate = OperatingSystem.IsLinux() ? PosixSignalRegistration.Create(PosixSignal.SIGTERM,
+            context => { context.Cancel = true; stopRequested.Cancel(); }) : null;
         Console.CancelKeyPress += cancel;
         Dictionary<string, object?> Entry(string ev) => new()
         {
@@ -129,8 +132,16 @@ internal static partial class Runner
                 Journal.Append(o.Get("JournalPath"), Entry("started"));
                 journalStarted = true;
             }
-            workLock = new NamedLock("dotcheck-" + NamedLock.Key(o.Get("LockRoot", LockRoot(project))), 0, "build_outputs_busy");
-            string dotnet = OwnedProcess.FindOnPath("dotnet.exe") ?? throw new CliError("cannot_run_dotnet");
+            string workLockName = "dotcheck-" + NamedLock.Key(o.Get("LockRoot", LockRoot(FilePaths.LockPath(project))));
+            workLock = new NamedLock(workLockName, 0, "build_outputs_busy");
+            string? cleanupLease = OperatingSystem.IsLinux() ? workLockName + "-cleanup" : null;
+            if (cleanupLease != null)
+            {
+                // A surviving worker keeps this lease until its descendants are gone.
+                using var previousCleanup = new NamedLock(cleanupLease, 0, "build_outputs_busy");
+            }
+            string dotnet = OwnedProcess.FindOnPath(OperatingSystem.IsLinux() ? "dotnet" : "dotnet.exe")
+                ?? throw new CliError("cannot_run_dotnet");
             var psi = new ProcessStartInfo(dotnet) { UseShellExecute = false, WorkingDirectory = Environment.CurrentDirectory };
             void Add(params string[] a)
             {
@@ -201,8 +212,8 @@ internal static partial class Runner
             psi.Environment["MSBUILDDISABLENODEREUSE"] = "1";
             if (journalStarted)
             {
-                provenance = RunProvenance.Snapshot(project);
-                provenance["sdkVersion"] = RunProvenance.SdkVersion(psi);
+                provenance = RunProvenance.Snapshot(project, cleanupLease, stopRequested.Token);
+                provenance["sdkVersion"] = RunProvenance.SdkVersion(psi, cleanupLease, stopRequested.Token);
                 provenance["sdkEvidence"] = provenance["sdkVersion"] == null ? "unknown" : "dotnet_version_probe";
             }
             if (o.Get("LogPath") != "")
@@ -212,13 +223,13 @@ internal static partial class Runner
 
             capture = new(o, log);
             nativeTimer = Stopwatch.StartNew();
-            owned = new(psi);
+            owned = new(psi, cleanupLease, stopRequested.Token);
             readers = [capture.Read(owned.Process.StandardOutput, cancellation.Token), capture.Read(owned.Process.StandardError, cancellation.Token)];
             int heartbeat = o.Number("HeartbeatSeconds", 0, 0, 86400);
             double next = heartbeat;
-            while (!owned.Process.WaitForExit(25))
+            while (!owned.WaitForExit(25))
             {
-                if (Volatile.Read(ref cancelled) != 0)
+                if (stopRequested.IsCancellationRequested)
                 {
                     condition = "cancelled";
                     nativeExit = 130;
@@ -250,9 +261,14 @@ internal static partial class Runner
             }
             if (condition == "")
             {
-                nativeExit = owned.Process.ExitCode;
+                nativeExit = owned.ExitCode;
                 childExit = nativeExit;
             }
+        }
+        catch (OperationCanceledException) when (stopRequested.IsCancellationRequested)
+        {
+            condition = "cancelled";
+            nativeExit = 130;
         }
         catch (Exception e) { condition = e is CliError ? e.Message : "cannot_run_dotnet"; nativeExit = 2; }
         finally
@@ -264,7 +280,7 @@ internal static partial class Runner
             if (owned != null)
             {
                 tree = owned.StopAndWait();
-                // Stop the job before draining: descendants may keep both pipe handles open after native parent exit.
+                // Stop descendants before draining: they can keep pipes open after native parent exit.
                 try
                 {
                     if (!Task.WaitAll(readers, 2000))
@@ -456,7 +472,7 @@ internal static partial class Runner
                 var identities = new List<Dictionary<string, object?>>();
                 foreach (var report in reports.Reports.Where(r => r.Sha256 != null))
                 {
-                    int index = Array.FindIndex(paths, path => string.Equals(path, report.Path, StringComparison.OrdinalIgnoreCase));
+                    int index = Array.FindIndex(paths, path => FilePaths.Comparer.Equals(path, report.Path));
                     var identity = new Dictionary<string, object?> { ["reportIndex"] = index, ["sha256"] = report.Sha256 };
                     if (report.Id != null)
                         identity["id"] = report.Id;

@@ -59,14 +59,21 @@ and the count of other row outcomes. This retains the reader's existing grouping
 ## Native execution
 
 Native arguments use `ProcessStartInfo.ArgumentList`, without shell interpolation.
+On Linux, `dotnet` and `git` are resolved in PATH order. Empty PATH entries
+are skipped. A candidate must exist and be executable by the current process.
+Symbolic links to executable targets are accepted.
 VSTest runs in the published smoke gate. The separate MTP smoke exercises a
 specific Windows x64 SDK, runner and TRX extension combination with a test filter.
 Relative results paths resolve from the caller's current directory.
-The worktree mutex refuses competing dotcheck runs immediately; independent
-native dotnet commands are outside that lock.
+The worktree lock refuses competing dotcheck runs immediately. Linux lock keys
+resolve existing symbolic links and preserve path case. Linux worktree and
+journal locks coordinate processes with the same UID and network namespace.
+Independent native dotnet commands are outside that lock.
 
 Windows jobs own native descendants. Timeout, cancellation, parent death, and
 capture limits trigger owned-process shutdown with bounded pipe draining.
+`SIGTERM` requests cancellation on Linux. A Linux x64 subreaper worker keeps
+the worktree leased through shutdown and confirms that no children remain.
 `processTreeCompleted=true` requires confirmation; false and null are distinct.
 
 ## Journals
@@ -94,7 +101,10 @@ fingerprints exist, with `matched`, `changed` or `unknown`. It keeps the
 health and exit semantics of `reportVerification`. A matched fingerprint confirms
 identity of the parsed bytes, not test success or current source validity.
 The journal and referenced report files must remain accessible; a GUID alone
-is not sufficient for replay on another machine. `-CheckReuse` compares
+is not sufficient for replay on another machine. Linux treats Windows absolute
+paths in a saved journal as unavailable. Linux compares report paths with case
+preserved. Directory inspection accepts `.trx` in any case. Native fallback
+enumeration and cleanup on Linux match lowercase `.trx`. `-CheckReuse` compares
 only recorded project and Git observations and marks `noBuild` and `noRestore`
 unknown because resolved dependencies, imported MSBuild inputs, generated files
 and build outputs are unverified. It never replaces explicit caller flags.
@@ -107,8 +117,10 @@ to the specific historical orphan exception implemented in Journal.cs.
 Cleanup removes eligible top-level TRX only, after native processes stop. Locked
 files and reparse paths are protected. `KeepReports=0` removes all eligible reports;
 logs, attachments, and directories remain untouched.
+Linux skips symbolic links and honors cooperating file locks. Unix permits unlinking
+files opened by programs that don't participate in file locking.
 
-Manual Install/Uninstall modifies owned registration without copying executables
+Windows Install/Uninstall modifies owned registration without copying executables
 or deleting files. WinGet uses separate package-manager ownership; see
 [winget.md](winget.md).
 

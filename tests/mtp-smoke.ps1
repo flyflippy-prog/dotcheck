@@ -10,7 +10,7 @@ $sdk | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $root 'global.json')
 @'
 <Project Sdk="MSTest.Sdk/4.5.3">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <TestingExtensionsProfile>None</TestingExtensionsProfile>
     <EnableMicrosoftTestingExtensionsTrxReport>true</EnableMicrosoftTestingExtensionsTrxReport>
   </PropertyGroup>

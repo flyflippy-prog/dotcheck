@@ -27,16 +27,27 @@ pwsh -NoProfile -File .\scripts\verify.ps1 -RequireFileSymlink `
 This packages the managed Windows x64 executable and tests that binary. Release
 verification fails if the live file-symlink check is blocked. Test clean-machine
 installation, command resolution, upgrade, and removal before publishing.
+On Ubuntu 26.04 x64, build the Linux archive and verify it after extraction:
+
+```powershell
+pwsh -NoProfile -File ./scripts/verify-linux.ps1 -PackageOutputDirectory artifacts/dotcheck-linux-x64
+```
+
+Verify the same archive and its companion checksum on Ubuntu 24.04 x64:
+
+```powershell
+pwsh -NoProfile -File ./scripts/verify-linux.ps1 -Archive ./artifacts/dotcheck-linux-x64.tar.gz
+```
 
 ## Package review
 
-The ZIP must contain:
+Each ZIP or tar.gz must contain:
 
-- The verified dotcheck.exe and current user/developer documentation.
+- The verified executable and current documentation. The tar.gz preserves the Linux executable bit.
 - dotcheck LICENSE and NOTICE.
 - DOTNET-LICENSE.TXT and DOTNET-THIRD-PARTY-NOTICES.TXT from the bundled runtime pack.
 - build-metadata.json with version, source revision, SDK/runtime versions, and SPDX.
-- SHA256SUMS.txt covering the payload, plus the external ZIP `.sha256` file.
+- SHA256SUMS.txt covering the payload, plus the external archive `.sha256` file.
 
 Compare the archive contents and hashes after extraction. Source fixtures,
 internal reports, raw logs, journals, credentials, and IDE files do not belong in
@@ -45,8 +56,9 @@ a release archive. Preserve third-party notices; do not replace them with Apache
 ## GitHub Release
 
 Create and push a `vMAJOR.MINOR.PATCH` tag matching the project version.
-`.github/workflows/release.yml` checks the tag, builds the managed package, runs
-acceptance checks, uploads the ZIP/checksum, and creates a draft GitHub Release.
+`.github/workflows/release.yml` checks the tag, builds both managed packages, runs
+acceptance on Windows and the extracted package on both Ubuntu versions, and creates a draft
+with both archives and their SHA-256 files.
 It runs filtered MTP with its TRX extension and tests the portable ZIP with
 WinGet on the disposable build runner before uploading release assets.
 An existing empty draft can be populated. Published releases and existing assets

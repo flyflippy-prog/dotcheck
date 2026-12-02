@@ -55,9 +55,9 @@ try {
         }
     }
 
-    Invoke-Checked (Join-Path $repo 'tests/CancelGate/bin/Release/net10.0/CancelGate.exe') @(
+    Invoke-Checked (Join-Path $repo 'tests/CancelGate/bin/Release/net11.0/CancelGate.exe') @(
         $tool,
-        (Join-Path $repo 'tests/Simulator/bin/Release/net10.0/dotnet.exe'),
+        (Join-Path $repo 'tests/Simulator/bin/Release/net11.0/dotnet.exe'),
         (Join-Path $repo 'tests/Simulator/Simulator.csproj'),
         (Join-Path $output 'cancellation.txt')
     )

@@ -70,16 +70,16 @@ if (mode == "manywarnings")
 if (mode == "compilerzero") { Console.WriteLine("file.cs(1,2): error CS0001: synthetic compiler failure with zero exit"); return 0; }
 if (mode == "argv") { File.WriteAllText(pidFile + ".args", System.Text.Json.JsonSerializer.Serialize(args)); return 0; }
 if (mode == "missing") return 0;
-if (mode == "same-name-reports")
+if (mode is "same-name-reports" or "case-reports")
 {
     int index = Array.IndexOf(args, "--results-directory");
     string root = args[index + 1];
     foreach (string project in new[] { "a-passing", "z-failing" })
     {
-        string directory = Path.Combine(root, project);
-        Directory.CreateDirectory(directory);
-        string report = Path.Combine(directory, "shared.trx");
         bool failed = project == "z-failing";
+        string directory = mode == "case-reports" ? root : Path.Combine(root, project);
+        Directory.CreateDirectory(directory);
+        string report = Path.Combine(directory, mode == "case-reports" ? (failed ? "a.trx" : "A.trx") : "shared.trx");
         string outcome = failed ? "Failed" : "Passed";
         string detail = failed ? "<Output><ErrorInfo><Message>Synthetic failure</Message></ErrorInfo></Output>" : "";
         var time = DateTimeOffset.UtcNow.ToString("o");

@@ -2,7 +2,7 @@
 param([string]$Tool, [string]$Root, [int]$Repetitions)
 $ErrorActionPreference = 'Stop'
 $sdk = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
-$simulator = Join-Path $PSScriptRoot 'Simulator/bin/Release/net10.0/dotnet.exe'
+$simulator = Join-Path $PSScriptRoot 'Simulator/bin/Release/net11.0/dotnet.exe'
 if (!(Test-Path -LiteralPath $simulator)) { throw 'Build tests/Simulator in Release before measuring agent scenarios' }
 $project = Join-Path $Root 'NativeSmoke.csproj'
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../global.json') -Destination $Root

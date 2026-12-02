@@ -42,14 +42,14 @@ The new format does not imply a measured reduction in real-agent token usage.
 
 ## Download and upgrade
 
-Download `dotcheck-1.2.0-win-x64.zip` and verify it against the companion
+Choose the Windows x64 ZIP or Ubuntu x64 tar.gz and verify it against the companion
 `.sha256` file. Extract the complete archive to a separate directory and keep
 its license and notices. Confirm the selected executable with
 `dotcheck --version -Json`.
 [Installation and upgrade](https://github.com/flyflippy-prog/dotcheck/blob/v1.2.0/docs/installation.md)
 
-The ZIP is the self-contained managed Windows x64 build and includes .NET 11.
-Build and Run use the project SDK. Windows x64 managed and Native AOT have
-separate verification gates; the release workflow also requires filtered MTP
-and portable installation checks. ARM64 and other operating systems need
+Both archives are self-contained managed builds that include .NET 11.
+Build and Run use the project SDK. The Ubuntu gate runs filtered VSTest and
+verifies the extracted executable. The Windows release gate also requires
+filtered MTP and portable installation checks. ARM64 and other operating systems need
 their own verification. [Full changelog](https://github.com/flyflippy-prog/dotcheck/blob/v1.2.0/CHANGELOG.md)

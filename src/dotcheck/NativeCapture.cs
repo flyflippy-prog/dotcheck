@@ -14,7 +14,7 @@ internal sealed partial class NativeCapture(Options o, StreamWriter? log)
     readonly HashSet<DiagnosticKey> seen = [];
     public readonly List<Dictionary<string, object?>> Errors = [], Warnings = [];
     public readonly Queue<string> Tail = new();
-    public readonly HashSet<string> Reports = new(StringComparer.OrdinalIgnoreCase);
+    public readonly HashSet<string> Reports = new(FilePaths.Comparer);
     public int ErrorCount, WarningCount;
     long bytes;
     public volatile bool Limit;
@@ -47,6 +47,7 @@ internal sealed partial class NativeCapture(Options o, StreamWriter? log)
             {
                 lock (sync)
                 {
+                    token.ThrowIfCancellationRequested();
                     // UTF8 worst case per UTF16 code unit bounds both captured streams even for split surrogates.
                     bytes += Encoding.UTF8.GetByteCount(buffer, 0, n);
                     if (bytes > maxBytes)
@@ -81,6 +82,7 @@ internal sealed partial class NativeCapture(Options o, StreamWriter? log)
             }
             lock (sync)
             {
+                token.ThrowIfCancellationRequested();
                 if (line.Length > 0)
                 {
                     Line(line.ToString(), clipped);

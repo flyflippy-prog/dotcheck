@@ -299,8 +299,8 @@ test completion. Heartbeats report elapsed time, not measured progress.
 dotcheck refuses concurrent Build/Run actions in the same worktree immediately;
 it does not queue them. If separate projects share output directories, give them
 the same `-LockRoot`. This lock does not coordinate independent `dotnet` commands.
-Windows Job Objects manage owned descendants, including during interruption;
-`processTreeCompleted=true` is the explicit confirmation that the job is empty.
+Windows Job Objects and the Linux worker manage owned descendants during
+interruption. `processTreeCompleted=true` confirms that the owned tree is empty.
 
 ## Retain evidence deliberately
 
@@ -319,7 +319,7 @@ This keeps the newest eligible top-level TRX files, skips locked and reparse
 files, and leaves logs, attachments, and directories intact. Cleanup is explicit;
 `-KeepReports 0` removes all eligible reports.
 
-The supported distribution target is Windows x64. See the
+The distribution targets are Windows x64 and Ubuntu 24.04 and 26.04 x64. See the
 [CLI contract](compatibility.md) for limits and supported runner behavior.
 dotcheck does not sandbox untrusted build/test code, detect flaky tests, or display
 all TRX stdout, stderr, and attachments. Keep the native tooling available for

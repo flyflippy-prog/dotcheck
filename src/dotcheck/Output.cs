@@ -37,7 +37,7 @@ internal static partial class Output
         string path = Path.GetFullPath(journal);
         static bool CanQuote(string value) =>
             value.Length <= 4096 && !value.Any(c => char.IsControl(c) || c is '\u2018' or '\u2019') && Redact(value) == value;
-        static string Quote(string value) => $"'{value.Replace("'", "''")}'";
+        static string Quote(string value) => $"'{value.Replace("'", OperatingSystem.IsLinux() ? "'\\''" : "''")}'";
         if (!CanQuote(path))
         {
             return null;

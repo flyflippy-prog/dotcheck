@@ -12,7 +12,7 @@ foreach($i in 1..10000){[void]$builder.Append("<UnitTestResult testName='Synthet
 $journal=Join-Path $root 'journal.jsonl';$builder.Clear()|Out-Null
 foreach($i in 1..1000){$id=[guid]::NewGuid().ToString('D');$time='2026-10-20T00:00:00Z';[void]$builder.AppendLine((@{schemaVersion=1;event='started';runId=$id;startedUtc=$time;verb='build'}|ConvertTo-Json -Compress));[void]$builder.AppendLine((@{schemaVersion=1;event='finished';runId=$id;startedUtc=$time;verb='build';result=@{exit=0;status='pass';outcome='passed'}}|ConvertTo-Json -Depth 5 -Compress))}
 [IO.File]::WriteAllText($journal,$builder.ToString())
-$sim=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'Simulator/bin/Release/net10.0/dotnet.exe'))
+$sim=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'Simulator/bin/Release/net11.0/dotnet.exe'))
 $oldPath=$env:PATH;$oldMode=$env:DOTCHECK_SIM_CASE;$oldLegacy=$env:DOTCHECK_TEST_CASE
 $all=[Collections.Generic.List[object]]::new()
 function Sample([string]$File,[string[]]$Arguments){

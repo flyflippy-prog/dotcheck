@@ -1,6 +1,22 @@
 # Installation
 
-## ZIP distribution
+## Linux x64
+
+For Ubuntu 24.04 or 26.04 x64, download the matching `dotcheck-<version>-linux-x64.tar.gz`
+and its `.sha256` file from the [release assets](https://github.com/flyflippy-prog/dotcheck/releases).
+Use a new directory and substitute the downloaded filename:
+
+```bash
+archive='dotcheck-<version>-linux-x64.tar.gz'
+sha256sum --strict -c "$archive.sha256" &&
+  tar -xzf "$archive" &&
+  "./${archive%.tar.gz}/dotcheck" --version -Json
+```
+
+Invoke the extracted executable by path in CI. It includes the .NET runtime.
+`-Build` and `-Run` use the project SDK, and the Linux test gate uses VSTest.
+
+## Windows x64 ZIP
 
 This guide targets v1.2.0. Before publication, use the [latest published release](https://github.com/flyflippy-prog/dotcheck/releases/latest) and its matching guide.
 

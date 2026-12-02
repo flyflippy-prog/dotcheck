@@ -32,7 +32,7 @@ internal static class Setup
         }
 
         int keep = o.Number("KeepReports", 10, 0, 10000);
-        var root = new DirectoryInfo(Path.GetFullPath(o.Get("ResultsDirectory")));
+        var root = new DirectoryInfo(Path.TrimEndingDirectorySeparator(Path.GetFullPath(o.Get("ResultsDirectory"))));
         if (!root.Exists || (root.Attributes & FileAttributes.ReparsePoint) != 0)
         {
             throw new CliError("unsafe_run_store");
@@ -47,9 +47,9 @@ internal static class Setup
         }
 
         int deleted = 0, skipped = 0;
-        foreach (var f in root.EnumerateFiles("*.trx", SearchOption.TopDirectoryOnly).OrderByDescending(f => f.LastWriteTimeUtc).ThenByDescending(f => f.Name, StringComparer.OrdinalIgnoreCase).Skip(keep))
+        foreach (var f in root.EnumerateFiles("*.trx", SearchOption.TopDirectoryOnly).OrderByDescending(f => f.LastWriteTimeUtc).ThenByDescending(f => f.Name, FilePaths.Comparer).Skip(keep))
         {
-            if (!Path.GetDirectoryName(Path.GetFullPath(f.FullName))!.Equals(root.FullName, StringComparison.OrdinalIgnoreCase))
+            if (!FilePaths.Comparer.Equals(Path.GetDirectoryName(Path.GetFullPath(f.FullName)), root.FullName))
             {
                 throw new CliError("unsafe_run_store");
             }

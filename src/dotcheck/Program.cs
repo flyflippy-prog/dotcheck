@@ -4,6 +4,10 @@ if (args.Length > 0 && args[0] == "--internal-worker")
 {
     return OwnedProcess.Worker(args[1..]);
 }
+if (args.Length > 0 && args[0] == "--internal-linux-worker")
+{
+    return OperatingSystem.IsLinux() ? LinuxOwnedProcess.Worker(args[1..]) : 2;
+}
 
 Options? options = null;
 Console.OutputEncoding = new System.Text.UTF8Encoding(false);
@@ -22,7 +26,7 @@ try
         result = (new()
         {
             ["help"] = new[] {
-        $"dotcheck {ToolIdentity.Version} (Windows x64); no PowerShell runtime dependency.",
+        $"dotcheck {ToolIdentity.Version} ({ToolIdentity.RuntimeId}); no PowerShell runtime dependency.",
         "dotcheck --version [-Json]; -MaxOutputBytes <UTF-8 bytes> (minimum 1024).",
         "-Run uses compact Summary text by default; -Full restores detailed text.",
         "-Run -Json -Compact selects concise JSON summary diagnostics.",
@@ -36,7 +40,7 @@ try
         "-JournalPath <private.jsonl> -Reason <reason>; -LastRun|-RunId <GUID|legacy-start> never launches dotnet.",
         "-CheckReuse with journal inspection compares recorded inputs and reports reuse confidence.",
         "-Clean -ResultsDirectory <owned-directory> [-KeepReports 10]; 0 deletes all eligible top-level TRX.",
-        "-Install|-Uninstall: owned User PATH registration only; explicit action, no file replacement.",
+        "-Install|-Uninstall: Windows User PATH registration only; explicit action, no file replacement.",
         "Exit 0 healthy, 1 failure, 2 invalid; native nonzero preserved; timeout 124, output limit 125.",
         "Runner Auto|VSTest|MTP; MTP requires its TRX extension and a separate runtime gate. See README.md." }
         }, 0);

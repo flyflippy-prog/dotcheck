@@ -14,7 +14,7 @@ internal sealed class Report
     public double? Seconds;
     public string? FirstRunError, FirstFailure, FirstFailureTest, Sha256, Id;
 }
-internal sealed class ReportReader(Options o, bool includeFailureMessages = false, bool identify = false)
+internal sealed class ReportReader(Options o, bool includeFailureMessages = false, bool identify = false, bool journalPaths = false)
 {
     readonly string mode = o.Mode.ToLowerInvariant(), test = o.Get("Test");
     readonly int top = o.Top, maxChars = o.MaxChars, stackLines = o.StackLines;
@@ -70,7 +70,7 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
     }
     public ReportResult Read()
     {
-        var files = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        var files = new SortedSet<string>(FilePaths.Comparer);
         bool Add(string path)
         {
             if (notBefore is { } n && File.GetLastWriteTimeUtc(path) < n.UtcDateTime)
@@ -88,6 +88,11 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
         }
         foreach (string entry in o.Array("Path"))
         {
+            if (journalPaths && FilePaths.IsForeignJournalPath(entry))
+            {
+                Error(entry, "path_unavailable");
+                continue;
+            }
             try
             {
                 int candidates = 0, accepted = 0;
@@ -134,7 +139,8 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
             catch { Error(System.IO.Path.GetFileName(entry), "path_unavailable"); }
         }
         // PowerShell Sort-Object FullName uses the current culture, not ordinal ordering.
-        var reports = files.OrderBy(p => p, StringComparer.CurrentCultureIgnoreCase).Select(ReadFile).ToList();
+        var reports = (OperatingSystem.IsWindows() ? files.OrderBy(p => p, StringComparer.CurrentCultureIgnoreCase) : files.AsEnumerable())
+            .Select(ReadFile).ToList();
         if (reports.Count == 0 && invalid == 0)
         {
             Error("", "no_reports");

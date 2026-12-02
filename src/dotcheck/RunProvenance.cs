@@ -21,11 +21,11 @@ internal static partial class RunProvenance
         catch (UnauthorizedAccessException) { return null; }
     }
 
-    static (string? Head, bool? Dirty) GitSnapshot(string directory)
+    static (string? Head, bool? Dirty) GitSnapshot(string directory, string? cleanupLease, CancellationToken cancellation)
     {
         try
         {
-            string? git = OwnedProcess.FindOnPath("git.exe");
+            string? git = OwnedProcess.FindOnPath(OperatingSystem.IsLinux() ? "git" : "git.exe");
             if (git == null)
             {
                 return (null, null);
@@ -35,7 +35,7 @@ internal static partial class RunProvenance
             {
                 psi.Environment.Remove(key);
             }
-            string? output = Probe(psi, "--no-optional-locks", "-c", "core.fsmonitor=false", "status",
+            string? output = Probe(psi, cleanupLease, cancellation, "--no-optional-locks", "-c", "core.fsmonitor=false", "status",
                 "--porcelain=v2", "--branch", "--untracked-files=normal", "--ignore-submodules=none");
             if (output == null)
             {
@@ -65,7 +65,7 @@ internal static partial class RunProvenance
         return text.ToString();
     }
 
-    static string? Probe(ProcessStartInfo source, params string[] arguments)
+    static string? Probe(ProcessStartInfo source, string? cleanupLease, CancellationToken cancellation, params string[] arguments)
     {
         try
         {
@@ -75,15 +75,16 @@ internal static partial class RunProvenance
                 psi.Environment[key] = value;
             foreach (string argument in arguments)
                 psi.ArgumentList.Add(argument);
-            using var deadline = new CancellationTokenSource(2000);
-            using var owned = new OwnedProcess(psi);
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            deadline.CancelAfter(2000);
+            using var owned = new OwnedProcess(psi, cleanupLease, deadline.Token);
             var output = ReadBounded(owned.Process.StandardOutput, deadline.Token);
             var error = ReadBounded(owned.Process.StandardError, deadline.Token);
             try
             {
-                owned.Process.WaitForExitAsync(deadline.Token).GetAwaiter().GetResult();
+                owned.WaitForExitAsync(deadline.Token).GetAwaiter().GetResult();
                 Task.WhenAll(output, error).GetAwaiter().GetResult();
-                return owned.Process.ExitCode == 0 && error.Result != null ? output.Result : null;
+                return owned.ExitCode == 0 && error.Result != null ? output.Result : null;
             }
             finally
             {
@@ -99,9 +100,9 @@ internal static partial class RunProvenance
         catch { return null; }
     }
 
-    public static Dictionary<string, object?> Snapshot(string project)
+    public static Dictionary<string, object?> Snapshot(string project, string? cleanupLease = null, CancellationToken cancellation = default)
     {
-        var (head, dirty) = GitSnapshot(Directory.Exists(project) ? project : Path.GetDirectoryName(project)!);
+        var (head, dirty) = GitSnapshot(Directory.Exists(project) ? project : Path.GetDirectoryName(project)!, cleanupLease, cancellation);
         return new()
         {
             ["projectSha256"] = ProjectHash(project),
@@ -110,9 +111,9 @@ internal static partial class RunProvenance
         };
     }
 
-    public static string? SdkVersion(ProcessStartInfo psi)
+    public static string? SdkVersion(ProcessStartInfo psi, string? cleanupLease = null, CancellationToken cancellation = default)
     {
-        string? value = Probe(psi, "--version")?.Trim();
+        string? value = Probe(psi, cleanupLease, cancellation, "--version")?.Trim();
         return value is { Length: <= 100 } && SdkId().IsMatch(value) ? value : null;
     }
 

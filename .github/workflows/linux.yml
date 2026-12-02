@@ -1,0 +1,90 @@
+name: Linux x64 package verification
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag to verify before packaging
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: pwsh
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+
+jobs:
+  package:
+    name: Ubuntu 26.04 x64 (managed)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    outputs:
+      archive: ${{ steps.package.outputs.archive }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+      - name: Install the pinned SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          global-json-file: global.json
+      - name: Build and verify the extracted package
+        id: package
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = ([xml](Get-Content -LiteralPath 'src/dotcheck/dotcheck.csproj' -Raw)).Project.PropertyGroup.Version
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid package version' }
+          if ($env:RELEASE_TAG) {
+            if ($env:RELEASE_TAG -cne "v$version") { throw 'Tag does not match the project version' }
+            $actual = git rev-parse --verify HEAD
+            if ($LASTEXITCODE) { throw 'Could not read checked-out revision' }
+            $tagged = git rev-parse "refs/tags/$env:RELEASE_TAG^{commit}"
+            if ($LASTEXITCODE -or $actual -cne $tagged) { throw 'Checkout does not match the release tag' }
+          }
+          $prefix = "dotcheck-$version-linux-x64"
+          ./scripts/verify-linux.ps1 -PackageOutputDirectory "artifacts/$prefix"
+          "archive=$prefix.tar.gz" >> $env:GITHUB_OUTPUT
+      - name: Upload the package and checksum
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets-linux
+          path: |
+            artifacts/${{ steps.package.outputs.archive }}
+            artifacts/${{ steps.package.outputs.archive }}.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  compatibility:
+    name: Ubuntu 24.04 x64 (managed)
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+      - name: Install the pinned SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          global-json-file: global.json
+      - name: Download the package built on Ubuntu 26.04
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets-linux
+          path: artifacts/ubuntu-26.04-package
+      - name: Verify the same archive on Ubuntu 24.04
+        env:
+          ARCHIVE: ${{ needs.package.outputs.archive }}
+        run: ./scripts/verify-linux.ps1 -Archive "artifacts/ubuntu-26.04-package/$env:ARCHIVE"

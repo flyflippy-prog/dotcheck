@@ -1,17 +1,29 @@
 using System.Security.Cryptography;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Dotcheck;
 
-internal sealed class NamedLock : IDisposable
+internal sealed partial class NamedLock : IDisposable
 {
-    readonly Mutex mutex;
+    readonly Mutex? mutex;
+    readonly Socket? lease;
     bool taken;
-    public static string Key(string path) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)).ToLowerInvariant())));
+    public static string Key(string path)
+    {
+        string full = Path.TrimEndingDirectorySeparator(FilePaths.LockPath(path));
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(OperatingSystem.IsLinux() ? full : full.ToLowerInvariant())));
+    }
     public NamedLock(string name, int milliseconds, string code)
     {
+        if (OperatingSystem.IsLinux())
+        {
+            lease = BindLease(name, milliseconds, code);
+            return;
+        }
         mutex = new(false, name);
         try
         {
@@ -30,20 +42,59 @@ internal sealed class NamedLock : IDisposable
     }
     public void Dispose()
     {
+        lease?.Dispose();
         if (taken)
         {
             taken = false;
             try
             {
-                mutex.ReleaseMutex();
+                mutex!.ReleaseMutex();
             }
-            finally { mutex.Dispose(); }
+            finally { mutex!.Dispose(); }
         }
     }
+
+    static Socket BindLease(string name, int milliseconds, string code)
+    {
+        // An abstract socket is released by the kernel on close or death.
+        var endpoint = new UnixDomainSocketEndPoint($"\0{name}-{EffectiveUserId()}");
+        long start = Environment.TickCount64;
+        var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        try
+        {
+            while (true)
+            {
+                try
+                {
+                    socket.Bind(endpoint);
+                    return socket;
+                }
+                catch (SocketException e) when (e.SocketErrorCode == SocketError.AddressAlreadyInUse)
+                {
+                    if (Environment.TickCount64 - start >= milliseconds)
+                        throw new CliError(code);
+                    Thread.Sleep(20);
+                }
+            }
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
+    }
+
+    [LibraryImport("libc", EntryPoint = "geteuid")]
+    private static partial uint EffectiveUserId();
 }
 internal static class Journal
 {
-    static NamedLock Lock(string file, string code) => new("dotcheck-journal-" + Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(file).ToLowerInvariant()))).Replace('/', '_'), 5000, code);
+    static NamedLock Lock(string file, string code)
+    {
+        if (OperatingSystem.IsLinux())
+            return new NamedLock("dotcheck-journal-" + NamedLock.Key(file), 5000, code);
+        return new NamedLock("dotcheck-journal-" + Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(file).ToLowerInvariant()))).Replace('/', '_'), 5000, code);
+    }
     public static void Append(string file, Dictionary<string, object?> entry)
     {
         using var mutex = Lock(file, "journal_write_failed");
@@ -426,7 +477,8 @@ internal static class Journal
             if (Has(saved, "log"))
             {
                 p["log"] = Output.Safe(Text(saved, "log"), o.MaxChars);
-                p["logAvailable"] = File.Exists(Text(saved, "log"));
+                string log = Text(saved, "log");
+                p["logAvailable"] = !FilePaths.IsForeignJournalPath(log) && File.Exists(log);
             }
             string[] reports = saved["reports"] is JsonArray array ? array.Select(n => n!.GetValue<string>()).ToArray() : [];
             if (reports.Length > o.MaxFiles)
@@ -438,7 +490,8 @@ internal static class Journal
             if (reports.Length > 0)
             {
                 var expected = saved["reportIdentities"] as JsonArray;
-                var result = new ReportReader(o.Copy(mode is "errors" or "warnings" ? "Summary" : o.Mode, reports, Time(run.Start["startedUtc"])), identify: expected != null).Read();
+                var result = new ReportReader(o.Copy(mode is "errors" or "warnings" ? "Summary" : o.Mode, reports, Time(run.Start["startedUtc"])),
+                    identify: expected != null, journalPaths: true).Read();
                 if (expected != null)
                 {
                     p["reportIdentityVerification"] = VerifyIdentities(expected, reports, result.Reports);
@@ -487,7 +540,7 @@ internal static class Journal
 
     static string VerifyIdentities(JsonArray expected, string[] paths, List<Report> current)
     {
-        var actual = current.ToDictionary(r => r.Path, r => r.Sha256, StringComparer.OrdinalIgnoreCase);
+        var actual = current.ToDictionary(r => r.Path, r => r.Sha256, FilePaths.Comparer);
         var indices = new HashSet<long>();
         bool unknown = false;
         foreach (var entry in expected)

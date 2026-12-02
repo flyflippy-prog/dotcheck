@@ -1,9 +1,8 @@
 # Development
 
-Use Windows x64, the SDK selected by `global.json`, and PowerShell 7 for scripts.
-The checkout uses SDK 11.0.100 and targets `net11.0` for the CLI and behavioral
-executable. NativeSmoke, Simulator and CancelGate target `net10.0` and need the
-.NET 10 runtime. The published v1.0.0 release targeted .NET 10.
+Use Windows x64 or Ubuntu 24.04 or 26.04 x64, the SDK selected by `global.json`, and PowerShell 7 for scripts.
+The checkout uses SDK 11.0.100. The CLI, behavioral executable, NativeSmoke,
+Simulator and CancelGate target `net11.0`. The published v1.0.0 release targeted .NET 10.
 The installed CLI does not require PowerShell. Runtime code uses the BCL; MSTest
 and Microsoft.NET.Test.Sdk belong to the synthetic NativeSmoke test project.
 
@@ -29,7 +28,10 @@ and Windows SDK, then run:
 pwsh -NoProfile -File .\scripts\verify.ps1 -NativeAot
 ```
 
-GitHub Actions runs managed and Native AOT Windows x64 jobs. Tests use synthetic
+GitHub Actions defines managed and Native AOT Windows x64 jobs. The Linux jobs
+test one archive built on Ubuntu 26.04 x64 on both Ubuntu releases. Run the Linux gate with
+`pwsh -NoProfile -File ./scripts/verify-linux.ps1`. Its PowerShell harness is a
+development dependency. Tests use synthetic
 inputs and owned temporary directories; no database, IIS, or external application
 is required. NativeSmoke contains an intentionally failing test and an expected
 test analyzer warning; the published smoke selects its passing test.

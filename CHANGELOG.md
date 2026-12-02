@@ -2,6 +2,12 @@
 
 This changelog records user-facing changes and compatibility notes for dotcheck.
 
+## Unreleased
+
+- Add a self-contained x64 archive for Ubuntu 24.04 and 26.04 with VSTest execution, TRX and
+  journal inspection, and cleanup of owned processes.
+- Preserve case-distinct Linux report paths and generate Bash replay commands.
+
 ## 1.2.0
 
 A concise first response for .NET test runs, with detailed diagnostics available

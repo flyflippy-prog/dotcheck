@@ -220,7 +220,10 @@ File.WriteAllText(ranked, "<TestRun><Results>" + string.Concat(new[] { 1, 4, 4, 
 var ranking = new ReportReader(Opt("-Path", ranked, "-Mode", "Slow", "-Top", "2")).Read();
 Check(ranking.Exit == 0 && (long)ranking.Payload["matched"]! == 5 && (long)ranking.Payload["omitted"]! == 3 &&
     ranking.Items.Select(item => (string)item["test"]!).SequenceEqual(new[] { "Rank1", "Rank2" }), "slow ranking retains stable ties and counts omitted rows");
-Check(new RegistrationEnvironment().Owned(Path.GetFullPath("src/dotcheck/bin/Release/net11.0/dotcheck.exe")), "native ownership metadata");
+if (OperatingSystem.IsWindows())
+{
+    Check(new RegistrationEnvironment().Owned(Path.GetFullPath("src/dotcheck/bin/Release/net11.0/dotcheck.exe")), "native ownership metadata");
+}
 foreach (var (key, min, max) in new[] { ("Top", 1, 100), ("MaxChars", 32, 4096), ("StackLines", 0, 20), ("MaxFiles", 1, 10000), ("MaxFileMiB", 1, 1024), ("MaxLogMiB", 1, 1024), ("TimeoutSeconds", 1, 86400), ("HeartbeatSeconds", 0, 86400), ("KeepReports", 0, 10000) })
 {
     var options = Options.Parse(["-" + key, min.ToString()]);
@@ -302,30 +305,37 @@ using (var locked = new FileStream(Path.Combine(clean, "a.trx"), FileMode.Open, 
 Check(File.Exists(Path.Combine(clean, "retain.log")) && File.Exists(Path.Combine(clean, "attachments/retain.trx")), "cleanup scope");
 Check(Setup.Clean(Opt("-Clean", "-ResultsDirectory", clean, "-KeepReports", "0")).Item2 == 0 && !File.Exists(Path.Combine(clean, "a.trx")), "cleanup zero retention");
 
-string current = Path.GetFullPath(Path.Combine(root, "new/dotcheck.exe")), previous = Path.GetFullPath(Path.Combine(root, "old/dotcheck.exe"));
-var env = new FakeEnvironment();
-env.OwnedFiles.UnionWith([current, previous]);
-env.Set("PATH", Path.GetDirectoryName(previous) + ";C:\\foreign", EnvironmentVariableTarget.User);
-env.Set("DOTCHECK_TOOL_FILE", previous, EnvironmentVariableTarget.User);
-env.Set("PATH", "C:\\foreign", EnvironmentVariableTarget.Process);
-var original = new Dictionary<(string, EnvironmentVariableTarget), string?>(env.Values);
-Setup.Register(Opt("-Install"), env, current);
-Check(env.Get("PATH", EnvironmentVariableTarget.User) == Path.GetDirectoryName(current) + ";C:\\foreign", "install repair");
-Check(Setup.Register(Opt("-Install"), env, current).Item1["changed"] is false, "install idempotence");
-Setup.Register(Opt("-Uninstall"), env, current);
-Check(env.Get("PATH", EnvironmentVariableTarget.User) == "C:\\foreign" && env.Get("DOTCHECK_TOOL_FILE", EnvironmentVariableTarget.User) == null, "uninstall scope");
-env.Values.Clear();
-foreach (var p in original)
+if (OperatingSystem.IsWindows())
 {
-    env.Values[p.Key] = p.Value;
-}
+    string current = Path.GetFullPath(Path.Combine(root, "new/dotcheck.exe")), previous = Path.GetFullPath(Path.Combine(root, "old/dotcheck.exe"));
+    var env = new FakeEnvironment();
+    env.OwnedFiles.UnionWith([current, previous]);
+    env.Set("PATH", Path.GetDirectoryName(previous) + ";C:\\foreign", EnvironmentVariableTarget.User);
+    env.Set("DOTCHECK_TOOL_FILE", previous, EnvironmentVariableTarget.User);
+    env.Set("PATH", "C:\\foreign", EnvironmentVariableTarget.Process);
+    var original = new Dictionary<(string, EnvironmentVariableTarget), string?>(env.Values);
+    Setup.Register(Opt("-Install"), env, current);
+    Check(env.Get("PATH", EnvironmentVariableTarget.User) == Path.GetDirectoryName(current) + ";C:\\foreign", "install repair");
+    Check(Setup.Register(Opt("-Install"), env, current).Item1["changed"] is false, "install idempotence");
+    Setup.Register(Opt("-Uninstall"), env, current);
+    Check(env.Get("PATH", EnvironmentVariableTarget.User) == "C:\\foreign" && env.Get("DOTCHECK_TOOL_FILE", EnvironmentVariableTarget.User) == null, "uninstall scope");
+    env.Values.Clear();
+    foreach (var p in original)
+    {
+        env.Values[p.Key] = p.Value;
+    }
 
-env.FailOnce = ("PATH", EnvironmentVariableTarget.User);
-Invalid("path_install_failed", () => Setup.Register(Opt("-Install"), env, current), "transaction rollback");
-Check(original.All(p => env.Get(p.Key.Item1, p.Key.Item2) == p.Value) && env.Get("DOTCHECK_TOOL_FILE", EnvironmentVariableTarget.Process) == null, "rollback state");
-env.Set("DOTCHECK_TOOL_FILE", "C:\\foreign\\dotcheck.exe", EnvironmentVariableTarget.User);
-Setup.Register(Opt("-Uninstall"), env, current);
-Check(env.Get("DOTCHECK_TOOL_FILE", EnvironmentVariableTarget.User) == "C:\\foreign\\dotcheck.exe", "foreign registration preserved");
+    env.FailOnce = ("PATH", EnvironmentVariableTarget.User);
+    Invalid("path_install_failed", () => Setup.Register(Opt("-Install"), env, current), "transaction rollback");
+    Check(original.All(p => env.Get(p.Key.Item1, p.Key.Item2) == p.Value) && env.Get("DOTCHECK_TOOL_FILE", EnvironmentVariableTarget.Process) == null, "rollback state");
+    env.Set("DOTCHECK_TOOL_FILE", "C:\\foreign\\dotcheck.exe", EnvironmentVariableTarget.User);
+    Setup.Register(Opt("-Uninstall"), env, current);
+    Check(env.Get("DOTCHECK_TOOL_FILE", EnvironmentVariableTarget.User) == "C:\\foreign\\dotcheck.exe", "foreign registration preserved");
+}
+else
+{
+    Invalid("path_action_windows_only", () => Setup.Register(Opt("-Install")), "unsupported PATH registration");
+}
 
 Console.WriteLine($"PASS checks={checks} evidence={root}");
 File.WriteAllText(Path.Combine(root, "result.json"), JsonSerializer.Serialize(new { checks, status = "passed", utc = DateTimeOffset.UtcNow }));

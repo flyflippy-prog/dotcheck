@@ -2,7 +2,7 @@
 param([string]$Tool=(Join-Path $PSScriptRoot '../artifacts/dotcheck-1.1.0-win-x64/dotcheck.exe'))
 $ErrorActionPreference='Stop';$Tool=[IO.Path]::GetFullPath($Tool)
 $root=Join-Path ([IO.Path]::GetTempPath()) ('dotcheck-contract-'+[guid]::NewGuid().ToString('N'));[void](New-Item -ItemType Directory $root)
-$baseline=Join-Path $PSScriptRoot '../reference/powershell/dotcheck.ps1';$sim=Join-Path $PSScriptRoot 'Simulator/bin/Release/net10.0/dotnet.exe'
+$baseline=Join-Path $PSScriptRoot '../reference/powershell/dotcheck.ps1';$sim=Join-Path $PSScriptRoot 'Simulator/bin/Release/net11.0/dotnet.exe'
 $oldPath=$env:PATH;$oldMode=$env:DOTCHECK_SIM_CASE;$ps=(Get-Process -Id $PID).Path
 $oldLaunchFile=$env:DOTCHECK_SIM_LAUNCH_FILE
 $oldCounterFixture=$env:DOTCHECK_SIM_TRX_FIXTURE

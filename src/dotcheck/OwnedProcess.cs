@@ -11,22 +11,24 @@ internal sealed partial class OwnedProcess : IDisposable
     const uint KillOnJobClose = 0x2000;
     const int ExtendedLimitInformation = 9;
     const int BasicAccountingInformation = 1;
-    readonly SafeFileHandle job;
+    readonly SafeFileHandle? job;
+    readonly LinuxOwnedProcess? linux;
     public Process Process
     {
         get;
     }
     public static string? FindOnPath(string name)
     {
+        bool linux = OperatingSystem.IsLinux();
         foreach (string dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
         {
-            if (string.IsNullOrWhiteSpace(dir))
+            if (linux ? dir.Length == 0 : string.IsNullOrWhiteSpace(dir))
             {
                 continue;
             }
 
-            var path = Path.Combine(dir.Trim('"'), name);
-            if (File.Exists(path))
+            string path = Path.Combine(linux ? dir : dir.Trim('"'), name);
+            if (File.Exists(path) && (!linux || LinuxOwnedProcess.CanExecute(path)))
             {
                 return Path.GetFullPath(path);
             }
@@ -34,8 +36,15 @@ internal sealed partial class OwnedProcess : IDisposable
         return null;
     }
 
-    public OwnedProcess(ProcessStartInfo native)
+    public OwnedProcess(ProcessStartInfo native, string? cleanupLease = null, CancellationToken startupCancellation = default)
     {
+        if (OperatingSystem.IsLinux() && RuntimeInformation.ProcessArchitecture == Architecture.X64)
+        {
+            linux = new(native, cleanupLease, startupCancellation);
+            Process = linux.Process;
+            return;
+        }
+
         if (!OperatingSystem.IsWindows())
         {
             throw new CliError("runner_windows_only");
@@ -56,27 +65,7 @@ internal sealed partial class OwnedProcess : IDisposable
         Process = new Process();
         try
         {
-            var psi = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = native.WorkingDirectory };
-            // Also supports invoking the framework-dependent DLL through dotnet.
-            if (string.Equals(Path.GetFileNameWithoutExtension(Environment.ProcessPath), "dotnet", StringComparison.OrdinalIgnoreCase))
-            {
-                psi.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "dotcheck.dll"));
-            }
-
-            psi.ArgumentList.Add("--internal-worker");
-            psi.ArgumentList.Add(native.FileName);
-            foreach (var a in native.ArgumentList)
-            {
-                psi.ArgumentList.Add(a);
-            }
-
-            psi.Environment.Clear();
-            foreach (var kv in native.Environment)
-            {
-                psi.Environment[kv.Key] = kv.Value;
-            }
-
-            Process.StartInfo = psi;
+            Process.StartInfo = WorkerStartInfo(native, "--internal-worker");
             if (!Process.Start())
             {
                 throw new CliError("cannot_run_dotnet");
@@ -108,9 +97,36 @@ internal sealed partial class OwnedProcess : IDisposable
             throw;
         }
     }
+
+    internal static ProcessStartInfo WorkerStartInfo(ProcessStartInfo native, string mode, params string[] control)
+    {
+        var psi = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = native.WorkingDirectory };
+        // Also supports invoking the framework-dependent DLL through dotnet.
+        if (string.Equals(Path.GetFileNameWithoutExtension(Environment.ProcessPath), "dotnet", StringComparison.OrdinalIgnoreCase))
+        {
+            psi.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "dotcheck.dll"));
+        }
+        psi.ArgumentList.Add(mode);
+        foreach (string value in control)
+            psi.ArgumentList.Add(value);
+        psi.ArgumentList.Add(native.FileName);
+        foreach (string argument in native.ArgumentList)
+            psi.ArgumentList.Add(argument);
+        psi.Environment.Clear();
+        foreach (var (key, value) in native.Environment)
+            psi.Environment[key] = value;
+        return psi;
+    }
+
+    public bool WaitForExit(int milliseconds) => linux?.WaitForExit(milliseconds) ?? Process.WaitForExit(milliseconds);
+    public Task WaitForExitAsync(CancellationToken token) => linux?.WaitForExitAsync(token) ?? Process.WaitForExitAsync(token);
+    public int ExitCode => linux?.ExitCode ?? Process.ExitCode;
+
     public bool StopAndWait()
     {
-        if (!TerminateJobObject(job, 1))
+        if (linux != null)
+            return linux.StopAndWait();
+        if (!TerminateJobObject(job!, 1))
         {
             return false;
         }
@@ -118,7 +134,7 @@ internal sealed partial class OwnedProcess : IDisposable
         var timer = Stopwatch.StartNew();
         do
         {
-            if (!QueryInformationJobObject(job, BasicAccountingInformation, out Accounting data, (uint)Marshal.SizeOf<Accounting>(), IntPtr.Zero))
+            if (!QueryInformationJobObject(job!, BasicAccountingInformation, out Accounting data, (uint)Marshal.SizeOf<Accounting>(), IntPtr.Zero))
             {
                 return false;
             }
@@ -134,7 +150,8 @@ internal sealed partial class OwnedProcess : IDisposable
     }
     public void Dispose()
     {
-        job.Dispose();
+        linux?.Dispose();
+        job?.Dispose();
         Process.Dispose();
     }
     public static int Worker(string[] args)

@@ -4,7 +4,7 @@ dotcheck runs .NET builds and tests with compact diagnostics and lets you inspec
 saved TRX reports without rerunning tests. Missing or inconsistent reports are
 treated as invalid, so automation cannot mistake unconfirmed test execution for success.
 
-**Windows x64 · Self-contained ZIP · Apache-2.0**
+**Windows x64 and Ubuntu x64 · Self-contained executables · Apache-2.0**
 
 [Latest published release](https://github.com/flyflippy-prog/dotcheck/releases/latest) · [Quick start](#quick-start) · [CLI reference](docs/compatibility.md)
 
@@ -162,8 +162,9 @@ before redaction. Raw logs require `-LogPath <new-file>` and may contain secrets
 
 A worktree lock refuses competing dotcheck runs immediately. Use `-LockRoot` when
 projects share outputs. Independent `dotnet` commands are outside this lock.
-On Windows, owned descendants are managed by a Job Object;
-`processTreeCompleted=true` requires confirmation that the job is empty.
+On Windows, a Job Object manages owned descendants. On Ubuntu, a separate worker
+cleans up owned descendants.
+`processTreeCompleted=true` requires confirmation that the owned tree is empty.
 
 Relative `-ResultsDirectory` paths resolve from the caller's current directory.
 Reports are retained unless cleanup is requested explicitly:
@@ -219,9 +220,12 @@ Release. Maintainer instructions are in [the release guide](docs/releasing.md).
 
 ## Support and limitations
 
-The distribution target is self-contained Windows x64. CI verifies managed and
-Native AOT builds, including compatibility, process lifetime, report cleanup,
-and cancellation. ZIP packaging uses the managed build.
+The distribution targets are Windows x64 ZIP and a Linux x64 tar.gz for
+Ubuntu 24.04 and 26.04.
+The verification workflows cover Windows managed and Native AOT builds and the
+managed Ubuntu build, including process lifetime, report cleanup, and VSTest.
+Both Ubuntu jobs use the archive built on 26.04.
+For Bash usage see the [Linux installation guide](docs/installation.md#linux-x64).
 
 To build and verify Native AOT, install the Visual Studio Desktop development
 with C++ workload and Windows SDK, then run:
@@ -230,8 +234,8 @@ with C++ workload and Windows SDK, then run:
 pwsh -NoProfile -File .\scripts\verify.ps1 -NativeAot
 ```
 
-Other operating systems and ARM64 remain unverified. Microsoft.Testing.Platform
-has a separate filtered TRX smoke test. See the
+Linux Native AOT, Alpine, other operating systems and ARM64 require their own verification.
+Microsoft.Testing.Platform has a separate filtered Windows TRX smoke test. See the
 [compatibility contract](docs/compatibility.md) for supported behavior and
 [development guide](docs/development.md) for verification commands.
 
@@ -269,7 +273,7 @@ These instructions apply to dotcheck v1.2.0.
 - Use `-NotBefore <run-start>` when reading TRX to reject stale reports. Prefer exact current-run files. Path accepts separate array arguments and directories; recursion requires Recurse.
 - Preserve exit codes: reader 0/1/2 = healthy/failure/invalid; native nonzero exits are preserved; missing/empty/invalid TRX and unconfirmed runs must not count as success.
 - Choose `-TimeoutSeconds` and `-MaxLogMiB` for the gate; defaults are 600 seconds and 64 MiB. Timeout 124, output/diagnostic limit 125, and Ctrl+C 130 are not successful completion. More than 65,536 distinct compiler diagnostics returns condition=diagnostic_limit.
-- `processTreeCompleted=true` requires Job Object confirmation; false/null do not establish completed cleanup.
+- `processTreeCompleted=true` requires confirmation from the platform process owner; false/null do not establish completed cleanup.
 - Use `-JournalPath <private-jsonl> -Reason <concrete-reason>` for execution evidence; new records carry a GUID runId.
 - Inspect a journaled failure with its `nextCommand` when available or use `dotcheck -RunId <id> -JournalPath <private-jsonl>` with the returned `runId`. Add `-Mode Detail -Test <literal> -Top 1` for one failed test. Inspection uses saved evidence without launching dotnet. `-LastRun` can select an unfinished attempt. Keep the journal and the TRX accessible at their recorded paths.
 - If the compact response points to a TRX or log, use that evidence for follow-up.
@@ -277,14 +281,14 @@ These instructions apply to dotcheck v1.2.0.
 - Inspection rechecks TRX freshness and preserves recorded failures. Check `reportIdentityVerification` to distinguish matched, changed, or unknown content separately from report health.
 - Journal `-Mode Errors` / `Warnings` shows retained compiler rows; missing rows mean unavailable evidence, not zero errors/warnings.
 - Enable `-HeartbeatSeconds 60` only for long runs; stderr heartbeats show elapsed time, not actual progress or completion.
-- The worktree mutex immediately refuses competing dotcheck runs without queuing; it does not block independent native dotnet commands. Use `-LockRoot` for shared outputs.
+- The worktree lock refuses competing dotcheck runs immediately and only coordinates dotcheck. Use `-LockRoot` for shared outputs.
 - Configuration defaults to Debug; select Framework for the intended gate. Pass extra native options as separate `-DotnetArgs` arguments, without shell strings; managed-option and response-file overrides are forbidden.
 - `-ResultsDirectory` preserves native path semantics; relative paths resolve from caller CWD. Use separate directories for independent runs; fixed filenames may overwrite evidence.
 - Cleanup is never automatic. Run `-Clean -ResultsDirectory <owned-directory> -KeepReports <count>` after processes stop: only eligible top-level TRX, without logs/attachments/directories. Zero removes all eligible reports; locked/reparse files are skipped.
 - Enable `-LogPath <new-private-file>` only when full raw evidence is needed: TRX, journals and raw logs may contain secrets despite displayed diagnostic redaction; keep them private and review before sharing.
 - Summed report durations are not parallel wall-clock time; aggregate counts include separate attempts.
 - `-Runner Auto` reads the nearest ancestor global.json. Actual MTP requires its TRX extension, filter support, and a separate runtime gate; simulator coverage is not proof.
-- The published Windows x64 executable needs neither PowerShell nor an installed .NET runtime; Build/Run need an appropriate SDK. Do not claim ARM64/Unix/AOT/MTP verification without their gates.
+- Self-contained Windows x64 and Ubuntu x64 executables need neither PowerShell nor an installed .NET runtime. Build/Run need the project SDK. Use the Linux tar.gz from Bash and select VSTest on Linux. Check the platform and runner gates before claiming support for other distributions, ARM64, Linux Native AOT or MTP.
 - Use the verified installed command; if command resolution is uncertain, invoke its explicit executable path. Installation and PATH changes require user authorization. Open a new shell after registration.
 - For manual upgrades, keep the previous executable in a separate directory. Use the installation method's removal commands; do not remove foreign commands or files.
 ```

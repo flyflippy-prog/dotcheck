@@ -1,7 +1,7 @@
 # Architecture
 
-dotcheck is a .NET CLI with BCL-only runtime dependencies. The Windows x64
-executable is self-contained. Build/Run delegates to the SDK selected by the user's
+dotcheck is a .NET CLI with BCL-only runtime dependencies. Windows x64 and Linux x64
+distributions are self-contained. Build/Run delegates to the SDK selected by the user's
 project; report and journal inspection do not launch dotnet.
 
 ## Responsibilities
@@ -12,7 +12,7 @@ project; report and journal inspection do not launch dotnet.
 | ReportReader.cs | Streaming TRX parsing, report health, input limits, retained rows |
 | Runner.cs | Native invocation, worktree locking, result selection, journal lifecycle |
 | RunProvenance.cs | Bounded SDK and Git observations and comparison of known inputs |
-| OwnedProcess.cs | Worker handshake, Windows Job Object ownership, process shutdown |
+| OwnedProcess.cs, LinuxOwnedProcess.cs | Worker handshake, platform process ownership and shutdown |
 | NativeCapture.cs | Concurrent bounded stdout/stderr capture and compiler diagnostics |
 | Journal.cs | Paired records, bounded snapshots, legacy reading, report revalidation |
 | Setup.cs | Explicit report cleanup and transactional manual PATH registration |
@@ -23,7 +23,11 @@ project; report and journal inspection do not launch dotnet.
 Native arguments use ProcessStartInfo.ArgumentList. A worker handshake assigns
 process ownership before native code starts. Parent death, timeout, cancellation,
 and capture limits stop owned descendants; pipe draining has a finite bound.
-Process-tree completion is reported only after Job Object confirmation.
+On Windows, a Job Object confirms process-tree completion. On Linux x64 the
+isolated worker acts as a subreaper, signals its children through pidfds, and
+confirms completion after reaping them. The control socket closing requests
+shutdown, including when the CLI dies. A separate worktree lease stays held
+while the worker is cleaning up.
 
 TRX is streamed with DTDs and external entities disabled. Input size/count limits
 and bounded retained rows constrain memory. Compiler diagnostics have independent
