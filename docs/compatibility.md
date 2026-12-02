@@ -1,6 +1,6 @@
 # dotcheck compatibility contract
 
-This contract describes v1.2.0. For older installations use the [v1.1.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.1.0/docs/compatibility.md)
+This contract describes v1.3.0. For older installations use the [v1.1.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.1.0/docs/compatibility.md)
 or the [v1.0.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.0.0/docs/compatibility.md). New options and fields are not a promise of availability
 in earlier releases.
 

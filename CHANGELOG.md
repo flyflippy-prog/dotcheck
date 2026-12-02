@@ -2,7 +2,7 @@
 
 This changelog records user-facing changes and compatibility notes for dotcheck.
 
-## Unreleased
+## 1.3.0
 
 - Add a self-contained x64 archive for Ubuntu 24.04 and 26.04 with VSTest execution, TRX and
   journal inspection, and cleanup of owned processes.

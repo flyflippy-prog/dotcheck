@@ -1,55 +1,29 @@
-dotcheck 1.2.0 gives coding agents and developers a concise first response to
-.NET test runs, with detailed evidence available on demand.
+dotcheck 1.3.0 adds a self-contained Linux x64 package for Ubuntu 24.04 and
+26.04 LTS. Use the same CLI for builds, filtered VSTest execution, and replay
+of saved TRX reports and journals on Ubuntu and Windows.
 
-## What’s new
+## Ubuntu in CI
 
-- Run Summary defaults to compact text. Successful runs retain test counts and
-  nonzero warning counts. Failures retain the outcome, exit code and relevant
-  diagnostic facts.
-- Use `-Full` for the previous detailed text, `-Json` for the full structured
-  contract, or `-Json -Compact` for concise JSON.
-- Compact failures retain the saved run ID when available. Without a saved
-  journal record, they can identify the exact existing diagnostic TRX or an
-  available log.
-- Under a stdout byte cap, compact output prioritizes short diagnostic facts,
-  process state, secondary causes, counter differences and compiler location.
+Verify the archive before extraction. Build and Run use the .NET SDK selected
+by your project.
 
-## Try it
-
-```powershell
-New-Item -ItemType Directory -Force .\private-results | Out-Null
-dotcheck -Run -Project .\tests\App.Tests\App.Tests.csproj -JournalPath '.\private-results\runs.jsonl' -Reason 'Check changes' -MaxOutputBytes 4096
+```bash
+sha256sum --strict -c dotcheck-1.3.0-linux-x64.tar.gz.sha256 &&
+  tar -xzf dotcheck-1.3.0-linux-x64.tar.gz &&
+  ./dotcheck-1.3.0-linux-x64/dotcheck -Run -Project tests/App.Tests/App.Tests.csproj -Runner VSTest -Json
 ```
 
-If a journaled run fails, use the returned run ID to inspect the same attempt.
-Replace the placeholder below with the actual ID:
+The same Linux archive is built on Ubuntu 26.04 and verified after extraction
+on both Ubuntu LTS versions. Linux cleanup covers owned descendants after
+timeouts and interruption. Case-distinct TRX paths remain distinct, and
+journal replay commands use Bash quoting.
 
-```powershell
-dotcheck -RunId '<run-id>' -JournalPath '.\private-results\runs.jsonl'
-```
+## Downloads and compatibility
 
-For a selected failed test, use Detail with a literal test name and bounded
-StackLines. Journal inspection does not rerun tests. Keep the journal and
-referenced reports accessible and private.
+Choose the Linux x64 tar.gz or Windows x64 ZIP and its matching SHA-256 file.
+Both packages include the .NET 11 runtime and can inspect saved reports without
+PowerShell or a separately installed .NET runtime. The Windows ZIP remains
+the Windows distribution. The release gate covers Windows filtered MTP and
+portable installation checks. Linux verification covers VSTest on .NET 11.
 
-## Compatibility
-
-This release intentionally changes the default Run Summary text layout.
-Use `-Full` if a consumer depends on the earlier layout. The full JSON contract,
-explicit diagnostic modes, exit semantics, and journal schema are preserved.
-The new format does not imply a measured reduction in real-agent token usage.
-[Compatibility contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.2.0/docs/compatibility.md)
-
-## Download and upgrade
-
-Choose the Windows x64 ZIP or Ubuntu x64 tar.gz and verify it against the companion
-`.sha256` file. Extract the complete archive to a separate directory and keep
-its license and notices. Confirm the selected executable with
-`dotcheck --version -Json`.
-[Installation and upgrade](https://github.com/flyflippy-prog/dotcheck/blob/v1.2.0/docs/installation.md)
-
-Both archives are self-contained managed builds that include .NET 11.
-Build and Run use the project SDK. The Ubuntu gate runs filtered VSTest and
-verifies the extracted executable. The Windows release gate also requires
-filtered MTP and portable installation checks. ARM64 and other operating systems need
-their own verification. [Full changelog](https://github.com/flyflippy-prog/dotcheck/blob/v1.2.0/CHANGELOG.md)
+[Installation](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.0/docs/installation.md) · [Compatibility contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.0/docs/compatibility.md) · [Changelog](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.0/CHANGELOG.md)

@@ -1,6 +1,6 @@
 # Using dotcheck
 
-Examples target v1.2.0 unless a version is explicitly pinned. For earlier releases,
+Examples target v1.3.0 unless a version is explicitly pinned. For earlier releases,
 see the [v1.1.0 usage guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.1.0/docs/usage.md)
 or [v1.0.0 usage guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.0.0/docs/usage.md).
 
