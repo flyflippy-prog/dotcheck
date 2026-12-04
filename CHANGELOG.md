@@ -2,6 +2,32 @@
 
 This changelog records user-facing changes and compatibility notes for dotcheck.
 
+## 1.3.1
+
+Harden Linux startup in restricted containers and agent sandboxes.
+
+### Fixed
+
+- Check that the isolated Linux worker can wait for children before allowing
+  native execution. A denied wait operation, including persistent interruption,
+  now fails at startup instead of leaving the worktree leased indefinitely.
+- Report distinct startup conditions for unavailable session creation,
+  subreaper registration, waitpid, pidfd opening and pidfd signaling.
+  Handshake failures report `owned_worker_start_failed` rather than an
+  apparent failure to find or run dotnet.
+
+### Compatibility
+
+- Startup refusals return exit 2 with `outcome=runner_failed` and
+  `processTreeCompleted=null`. Existing cleanup confirmation and lease
+  guarantees remain in place.
+- Document Linux system libraries, including ICU, and the need for external
+  coordination when containers in different network namespaces share outputs
+  or journals.
+- Add a restricted non-root Docker regression gate for the standalone package,
+  startup denials and a late signal denial. Real VSTest execution remains
+  covered by the Ubuntu verification jobs.
+
 ## 1.3.0
 
 - Add a self-contained x64 archive for Ubuntu 24.04 and 26.04 with VSTest execution, TRX and

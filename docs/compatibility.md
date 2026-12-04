@@ -1,6 +1,6 @@
 # dotcheck compatibility contract
 
-This contract describes v1.3.0. For older installations use the [v1.1.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.1.0/docs/compatibility.md)
+This contract describes v1.3.1. For older installations use the [v1.3.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.0/docs/compatibility.md), [v1.2.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.2.0/docs/compatibility.md), [v1.1.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.1.0/docs/compatibility.md)
 or the [v1.0.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.0.0/docs/compatibility.md). New options and fields are not a promise of availability
 in earlier releases.
 
@@ -78,7 +78,7 @@ capture limits trigger owned-process shutdown with bounded pipe draining.
 `SIGTERM` requests cancellation on Linux. A Linux x64 subreaper worker keeps
 the worktree leased through shutdown and confirms that no children remain.
 `processTreeCompleted=true` requires confirmation; false and null are distinct.
-The worker checks `setsid`, subreaper registration, `waitpid` and both pidfd
+Starting in v1.3.1, the worker checks `setsid`, subreaper registration, `waitpid` and both pidfd
 operations before starting the native command. Startup failures return exit 2
 with `outcome=runner_failed` and `processTreeCompleted=null`. A failed
 mechanism reports its own `owned_worker_*` condition; handshake EOF and timeout

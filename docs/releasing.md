@@ -21,7 +21,7 @@ Use a clean source revision and a new package directory:
 
 ```powershell
 pwsh -NoProfile -File .\scripts\verify.ps1 -RequireFileSymlink `
-  -PackageOutputDirectory artifacts/dotcheck-1.3.0-win-x64
+  -PackageOutputDirectory artifacts/dotcheck-1.3.1-win-x64
 ```
 
 This packages the managed Windows x64 executable and tests that binary. Release
@@ -30,7 +30,7 @@ installation, command resolution, upgrade, and removal before publishing.
 On Ubuntu 26.04 x64, build the Linux archive and verify it after extraction:
 
 ```powershell
-pwsh -NoProfile -File ./scripts/verify-linux.ps1 -PackageOutputDirectory artifacts/dotcheck-linux-x64
+pwsh -NoProfile -File ./scripts/verify-linux.ps1 -PackageOutputDirectory artifacts/dotcheck-linux-x64 -RestrictedDocker
 ```
 
 Verify the same archive and its companion checksum on Ubuntu 24.04 x64:
