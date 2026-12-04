@@ -2,6 +2,11 @@
 
 ## Linux x64
 
+Install the system libraries before running the self-contained package on a
+minimal Ubuntu image. Both releases need `libc6`, `libgcc-s1`, `libstdc++6`,
+`zlib1g`, `libssl3t64` and `libgssapi-krb5-2`. Install `libicu74` on Ubuntu
+24.04 or `libicu78` on Ubuntu 26.04 for Unicode and locale support.
+
 For Ubuntu 24.04 or 26.04 x64, download the matching `dotcheck-<version>-linux-x64.tar.gz`
 and its `.sha256` file from the [release assets](https://github.com/flyflippy-prog/dotcheck/releases).
 Use a new directory and substitute the downloaded filename:
@@ -15,6 +20,14 @@ sha256sum --strict -c "$archive.sha256" &&
 
 Invoke the extracted executable by path in CI. It includes the .NET runtime.
 `-Build` and `-Run` use the project SDK, and the Linux test gate uses VSTest.
+Linux sandboxes must allow the isolated worker to create a session, become a
+child subreaper, wait for children and use pidfds. A startup refusal reports an
+`owned_worker_*` condition before the requested native command starts.
+
+**Shared build outputs across containers require external coordination.**
+Linux worktree and journal locks coordinate processes with the same UID and
+network namespace. Use separate worktrees, build outputs and journal files, or
+serialize access externally if containers share them.
 
 ## Windows x64 ZIP
 

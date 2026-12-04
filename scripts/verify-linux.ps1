@@ -1,5 +1,5 @@
 #requires -Version 7.0
-param([string]$PackageOutputDirectory, [string]$Archive)
+param([string]$PackageOutputDirectory, [string]$Archive, [switch]$RestrictedDocker)
 
 $ErrorActionPreference = 'Stop'
 if (-not $IsLinux -or [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') {
@@ -68,6 +68,9 @@ try {
         (Join-Path $repo 'tests/Simulator/bin/Release/net11.0/dotnet'))
     Invoke-Checked $pwsh @('-NoProfile', '-File', 'tests/linux-smoke.ps1', '-Tool', $tool,
         '-Simulator', (Join-Path $repo 'tests/Simulator/bin/Release/net11.0/dotnet'))
+    if ($RestrictedDocker) {
+        Invoke-Checked $pwsh @('-NoProfile', '-File', 'scripts/verify-linux-restricted.ps1', '-Tool', $tool)
+    }
     Write-Output 'PASS Linux x64 managed verification'
 } finally {
     Pop-Location

@@ -36,6 +36,16 @@ inputs and owned temporary directories; no database, IIS, or external applicatio
 is required. NativeSmoke contains an intentionally failing test and an expected
 test analyzer warning; the published smoke selects its passing test.
 
+The Ubuntu 26.04 package job also runs one restricted Docker profile against the
+same extracted binary. Use `./scripts/verify-linux.ps1 -Archive <archive> -RestrictedDocker`
+or pass a self-contained Linux x64 executable to
+`./scripts/verify-linux-restricted.ps1 -Tool <dotcheck>`. The runtime image has
+only the system libraries from the installation guide, with no SDK or PowerShell.
+It runs as a non-root user with the default seccomp profile, no capabilities, no
+new privileges, no network and a read-only root. A test-only preload library
+stacks a filter in the isolated worker for specific syscall refusals and
+verifies that the cleanup lease stays held until the child is reaped.
+
 ## Focused checks
 
 ```powershell

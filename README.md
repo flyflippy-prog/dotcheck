@@ -162,6 +162,8 @@ before redaction. Raw logs require `-LogPath <new-file>` and may contain secrets
 
 A worktree lock refuses competing dotcheck runs immediately. Use `-LockRoot` when
 projects share outputs. Independent `dotnet` commands are outside this lock.
+On Linux, containers in different network namespaces need separate outputs and
+journals or external coordination when sharing them.
 On Windows, a Job Object manages owned descendants. On Ubuntu, a separate worker
 cleans up owned descendants.
 `processTreeCompleted=true` requires confirmation that the owned tree is empty.
@@ -289,6 +291,7 @@ These instructions apply to dotcheck v1.3.0.
 - Summed report durations are not parallel wall-clock time; aggregate counts include separate attempts.
 - `-Runner Auto` reads the nearest ancestor global.json. Actual MTP requires its TRX extension, filter support, and a separate runtime gate; simulator coverage is not proof.
 - Self-contained Windows x64 and Ubuntu x64 executables need neither PowerShell nor an installed .NET runtime. Build/Run need the project SDK. Use the Linux tar.gz from Bash and select VSTest on Linux. Check the platform and runner gates before claiming support for other distributions, ARM64, Linux Native AOT or MTP.
+- Minimal Ubuntu images need the documented system libraries, including ICU. Linux worktree and journal locks share scope only across processes with the same UID and network namespace. Use separate outputs and journals or external coordination for shared container mounts.
 - Use the verified installed command; if command resolution is uncertain, invoke its explicit executable path. Installation and PATH changes require user authorization. Open a new shell after registration.
 - For manual upgrades, keep the previous executable in a separate directory. Use the installation method's removal commands; do not remove foreign commands or files.
 ```

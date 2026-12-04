@@ -68,6 +68,9 @@ Relative results paths resolve from the caller's current directory.
 The worktree lock refuses competing dotcheck runs immediately. Linux lock keys
 resolve existing symbolic links and preserve path case. Linux worktree and
 journal locks coordinate processes with the same UID and network namespace.
+Identical `-LockRoot` values in different network namespaces do not share a
+lock. Separate build outputs and journals or coordinate access externally
+when containers share them.
 Independent native dotnet commands are outside that lock.
 
 Windows jobs own native descendants. Timeout, cancellation, parent death, and
@@ -75,6 +78,11 @@ capture limits trigger owned-process shutdown with bounded pipe draining.
 `SIGTERM` requests cancellation on Linux. A Linux x64 subreaper worker keeps
 the worktree leased through shutdown and confirms that no children remain.
 `processTreeCompleted=true` requires confirmation; false and null are distinct.
+The worker checks `setsid`, subreaper registration, `waitpid` and both pidfd
+operations before starting the native command. Startup failures return exit 2
+with `outcome=runner_failed` and `processTreeCompleted=null`. A failed
+mechanism reports its own `owned_worker_*` condition; handshake EOF and timeout
+report `owned_worker_start_failed`.
 
 ## Journals
 

@@ -28,6 +28,9 @@ isolated worker acts as a subreaper, signals its children through pidfds, and
 confirms completion after reaping them. The control socket closing requests
 shutdown, including when the CLI dies. A separate worktree lease stays held
 while the worker is cleaning up.
+Before acknowledging readiness, the Linux worker verifies that a nonblocking
+wait reports no children and that it can open and signal via a pidfd. The
+worker reports a startup failure before it can receive permission to spawn.
 
 TRX is streamed with DTDs and external entities disabled. Input size/count limits
 and bounded retained rows constrain memory. Compiler diagnostics have independent

@@ -13,6 +13,10 @@ internal sealed partial class LinuxOwnedProcess : IDisposable
     const int ChildSubreaper = 36, NoChildren = 10, Interrupted = 4, NoSuchProcess = 3, KillSignal = 9;
     const int SocketLevel = 1, PeerCredentials = 17;
     const int CurrentDirectory = -100, ExecutePermission = 1, EffectiveIds = 0x200;
+    enum Startup : byte
+    {
+        Ready = 1, Session, Subreaper, Wait, PidFdOpen, PidFdSignal
+    }
     readonly Socket socket;
     readonly NetworkStream control;
     readonly Task<int> nativeExit;
@@ -26,9 +30,6 @@ internal sealed partial class LinuxOwnedProcess : IDisposable
     public LinuxOwnedProcess(ProcessStartInfo native, string? cleanupLease, CancellationToken startupCancellation)
     {
         string address = "\0dotcheck-" + Guid.NewGuid().ToString("N");
-        using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-        listener.Bind(new UnixDomainSocketEndPoint(address));
-        listener.Listen(1);
         Process = new()
         {
             StartInfo = OwnedProcess.WorkerStartInfo(native, "--internal-linux-worker",
@@ -37,8 +38,11 @@ internal sealed partial class LinuxOwnedProcess : IDisposable
         Socket? accepted = null;
         try
         {
+            using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+            listener.Bind(new UnixDomainSocketEndPoint(address));
+            listener.Listen(1);
             if (!Process.Start())
-                throw new CliError("cannot_run_dotnet");
+                throw new CliError("owned_worker_start_failed");
             Process.StandardInput.Close();
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(startupCancellation);
             deadline.CancelAfter(3000);
@@ -49,18 +53,29 @@ internal sealed partial class LinuxOwnedProcess : IDisposable
             control = new NetworkStream(socket);
             byte[] ready = new byte[1];
             control.ReadExactlyAsync(ready, deadline.Token).AsTask().GetAwaiter().GetResult();
-            if (ready[0] != 1)
-                throw new CliError("owned_worker_start_failed");
+            if ((Startup)ready[0] != Startup.Ready)
+                throw new CliError((Startup)ready[0] switch
+                {
+                    Startup.Session => "owned_worker_setsid_failed",
+                    Startup.Subreaper => "owned_worker_subreaper_failed",
+                    Startup.Wait => "owned_worker_waitpid_failed",
+                    Startup.PidFdOpen => "owned_worker_pidfd_open_failed",
+                    Startup.PidFdSignal => "owned_worker_pidfd_send_signal_failed",
+                    _ => "owned_worker_start_failed"
+                });
             deadline.Token.ThrowIfCancellationRequested();
             control.WriteByte(1);
             nativeExit = ReadExit();
             cleaned = ReadCleanup();
         }
-        catch
+        catch (Exception e)
         {
             // Closing the control channel aborts the worker even if go reached it.
             accepted?.Dispose();
             Process.Dispose();
+            if (e is IOException or SocketException or System.ComponentModel.Win32Exception ||
+                e is OperationCanceledException && !startupCancellation.IsCancellationRequested)
+                throw new CliError("owned_worker_start_failed");
             throw;
         }
     }
@@ -130,21 +145,48 @@ internal sealed partial class LinuxOwnedProcess : IDisposable
                 return 2;
             using var control = new NetworkStream(socket);
             socket.ReceiveTimeout = 5000;
-            if (CreateSession() < 0 || SetSubreaper(ChildSubreaper, 1, 0, 0, 0) != 0)
-                return 2;
-            using (var probe = new SafeFileHandle(PidFdOpen(Environment.ProcessId, 0), true))
+            Startup startup = CheckStartup();
+            if (startup != Startup.Ready)
             {
-                if (probe.IsInvalid || PidFdSignal(probe, 0, 0, 0) != 0)
-                    return 2;
+                control.WriteByte((byte)startup);
+                return 2;
             }
             using var lease = args[2] == "" ? null : new NamedLock(args[2], 0, "build_outputs_busy");
-            control.WriteByte(1);
+            control.WriteByte((byte)Startup.Ready);
             if (control.ReadByte() != 1)
                 return 2;
             socket.ReceiveTimeout = 0;
             return RunNative(args[3..], socket, control);
         }
         catch { return 2; }
+    }
+
+    static Startup CheckStartup()
+    {
+        if (CreateSession() < 0)
+            return Startup.Session;
+        if (SetSubreaper(ChildSubreaper, 1, 0, 0, 0) != 0)
+            return Startup.Subreaper;
+        if (!CanWaitForChildren())
+            return Startup.Wait;
+        using var probe = new SafeFileHandle(PidFdOpen(Environment.ProcessId, 0), true);
+        if (probe.IsInvalid)
+            return Startup.PidFdOpen;
+        return PidFdSignal(probe, 0, 0, 0) == 0 ? Startup.Ready : Startup.PidFdSignal;
+    }
+
+    static bool CanWaitForChildren()
+    {
+        // The worker has no children before the handshake. Bound retries in case a policy always returns EINTR.
+        for (int attempt = 0; attempt < 16; attempt++)
+        {
+            if (WaitPid(-1, out _, 1) >= 0)
+                return false;
+            int error = Marshal.GetLastPInvokeError();
+            if (error != Interrupted)
+                return error == NoChildren;
+        }
+        return false;
     }
 
     static int RunNative(string[] args, Socket socket, NetworkStream control)
