@@ -2,6 +2,12 @@
 
 This changelog records user-facing changes and compatibility notes for dotcheck.
 
+## 1.3.2
+
+### Changed
+
+- Update the NativeSmoke test harness to Microsoft.NET.Test.Sdk 18.13.0.
+
 ## 1.3.1
 
 Harden Linux startup in restricted containers and agent sandboxes.
