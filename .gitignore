@@ -33,6 +33,7 @@
 Thumbs.db
 
 # Local migration handoff and assistant state.
+/AGENTS.md
 /NEW_CHAT_PROMPT.md
 .codex/
 .claude/

@@ -39,7 +39,7 @@ compatibility effects, and checks performed. Preserve reference bytes, CLI/JSON
 contracts, process ownership, and bounded output. Use synthetic tests and owned
 temporary resources. Distinguish passed checks from blocked or unrun checks.
 
-Write documentation in English. Follow [AGENTS.md](AGENTS.md) when using a coding
-agent. Do not commit generated files, credentials, logs, journals, or local reports.
+Write documentation in English. Do not commit generated files, credentials,
+logs, journals, or local reports.
 Release packaging and WinGet submission are described in
 [releasing.md](docs/releasing.md) and [winget.md](docs/winget.md).
