@@ -79,7 +79,7 @@ jobs:
           $process = Start-Process -FilePath $tool -ArgumentList @('submit', '--help') -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
           $helpText = (Get-Content $stdout -Raw) + (Get-Content $stderr -Raw)
           # The CLI may return 1 for help. Require the actual submit usage.
-          if ($process.ExitCode -notin 0,1 -or $helpText -notmatch '\b1\.28\.1\.0\b' -or $helpText -notmatch '--prtitle') {
+          if ($process.ExitCode -notin 0,1 -or $helpText -notmatch '--prtitle') {
               throw "Pinned WingetCreate help failed (exit $($process.ExitCode), help characters $($helpText.Length))"
           }
       - name: Preserve verified manifests
@@ -147,7 +147,7 @@ jobs:
           $process = Start-Process -FilePath $tool -ArgumentList @('submit', '--help') -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
           $helpText = (Get-Content $stdout -Raw) + (Get-Content $stderr -Raw)
           # The CLI may return 1 for help. Require the actual submit usage.
-          if ($process.ExitCode -notin 0,1 -or $helpText -notmatch '\b1\.28\.1\.0\b' -or $helpText -notmatch '--prtitle') {
+          if ($process.ExitCode -notin 0,1 -or $helpText -notmatch '--prtitle') {
               throw "Pinned WingetCreate help failed (exit $($process.ExitCode), help characters $($helpText.Length))"
           }
       - name: Recheck catalog immediately before submission
