@@ -17,11 +17,7 @@ winget uninstall --id flyflippy.dotcheck --exact --source winget
 ```
 
 WinGet removes the previous managed installation before installing the new
-version. For a manually registered ZIP, use that executable's `-Uninstall`
-before switching to WinGet. Check `Get-Command dotcheck -All` for any remaining
-manual copy that could take precedence. If WinGet reports a retained PATH entry
-for an old version, remove only the exact obsolete entry after confirming its
-directory is gone.
+version.
 
 Use `winget show --id flyflippy.dotcheck --exact --source winget --versions`
 to see which versions are indexed. Catalog updates follow a separate submission
