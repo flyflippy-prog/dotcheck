@@ -121,8 +121,9 @@ SHA-256-checked official WingetCreate bundle on a separate disposable runner.
 
 Before enabling automatic submission, manually run the workflow with the
 published tag and `submit=false` (the default). This verifies assets and saves
-the generated manifests without a token or a PR. Pull requests changing the
-workflow or generator also run this read-only verification. For a retry, run
+the generated manifests and smoke-tests the pinned WingetCreate without a token
+or a PR. Pull requests changing the workflow or generator also run this read-only
+verification. Successful submissions report and verify the actual PR URL and file set. For a retry, run
 from `main` with the published tag and `submit=true`. The catalog and existing
 open submissions are checked first: an already present or newer version, or an
 open submission of the same version, is skipped; a competing package update
