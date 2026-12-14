@@ -1,0 +1,138 @@
+name: Submit WinGet release
+
+on:
+  release:
+    types: [published]
+  pull_request:
+    paths:
+      - '.github/workflows/winget-submit.yml'
+      - 'scripts/prepare-winget-release.ps1'
+      - 'scripts/new-winget-manifest.ps1'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published stable tag (empty selects latest stable release)
+        type: string
+        required: false
+      submit:
+        description: Submit the verified manifests (false is a dry run)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    if: github.repository == 'flyflippy-prog/dotcheck' && (github.event_name != 'release' || (github.event.release.prerelease == false && github.event.release.draft == false))
+    runs-on: windows-2025
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.prepare.outputs.version }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Check out verification scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Verify published package and generate manifests
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: ./scripts/prepare-winget-release.ps1 -Tag $env:RELEASE_TAG
+      - name: Preserve verified manifests
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: winget-manifests
+          path: artifacts/winget-submit/manifests/*.yaml
+          if-no-files-found: error
+          retention-days: 7
+
+  submit:
+    needs: prepare
+    if: github.repository == 'flyflippy-prog/dotcheck' && (github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.submit))
+    runs-on: windows-2025
+    timeout-minutes: 15
+    concurrency:
+      group: winget-catalog-${{ github.repository }}
+      cancel-in-progress: false
+    environment: winget-publish
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - name: Check catalog and open submissions
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:RELEASE_VERSION
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid release version' }
+          $items = gh api 'repos/microsoft/winget-pkgs/contents/manifests/f/flyflippy/dotcheck?ref=master'
+          if ($LASTEXITCODE) { throw 'Could not read the upstream package directory' }
+          $versions = @($items | ConvertFrom-Json | Where-Object { $_.type -eq 'dir' })
+          if ($versions.Count -eq 0 -or ($versions | Where-Object { $_.name -notmatch '^\d+\.\d+\.\d+$' })) { throw 'Unexpected catalog version directory' }
+          if ($versions | Where-Object { [version]$_.name -ge [version]$version }) {
+            'submit=false' >> $env:GITHUB_OUTPUT
+            "No submission needed: $version or a newer version is already in winget-pkgs." >> $env:GITHUB_STEP_SUMMARY
+            return
+          }
+          $search = gh api --method GET search/issues -f 'q=repo:microsoft/winget-pkgs is:pr is:open "flyflippy.dotcheck"' -f per_page=100
+          if ($LASTEXITCODE) { throw 'Could not search open WinGet pull requests' }
+          $result = $search | ConvertFrom-Json
+          if ($result.incomplete_results -or $result.total_count -gt 100) { throw 'Incomplete pull request search; inspect before retrying' }
+          foreach ($pr in $result.items) {
+            $files = gh api "repos/microsoft/winget-pkgs/pulls/$($pr.number)/files?per_page=100"
+            if ($LASTEXITCODE) { throw 'Could not inspect an open submission' }
+            $paths = @($files | ConvertFrom-Json | Where-Object { $_.filename -like 'manifests/f/flyflippy/dotcheck/*' })
+            if ($paths.Count -eq 0) { continue }
+            if ($paths.Count -eq 3 -and @($paths | Where-Object { $_.status -eq 'added' -and $_.filename -like "manifests/f/flyflippy/dotcheck/$version/*" }).Count -eq 3) {
+              'submit=false' >> $env:GITHUB_OUTPUT
+              "A submission for $version already exists: $($pr.html_url)" >> $env:GITHUB_STEP_SUMMARY
+              return
+            }
+            throw "Another update is open: $($pr.html_url). Retry after it is resolved."
+          }
+          'submit=true' >> $env:GITHUB_OUTPUT
+      - name: Download verified manifests
+        if: steps.check.outputs.submit == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: winget-manifests
+          path: manifests
+      - name: Install pinned WingetCreate
+        if: steps.check.outputs.submit == 'true'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bundle = Join-Path $env:RUNNER_TEMP 'wingetcreate.msixbundle'
+          Invoke-WebRequest 'https://github.com/microsoft/winget-create/releases/download/v1.28.1.0/Microsoft.WindowsPackageManagerManifestCreator_1.28.1.0_8wekyb3d8bbwe.msixbundle' -OutFile $bundle -TimeoutSec 120
+          if ((Get-FileHash $bundle -Algorithm SHA256).Hash -ne '1f79ccf1afbd29f10142c72af13c3adcd37220ce993d5ed5603d408861a16bf2') { throw 'WingetCreate bundle checksum mismatch' }
+          Import-Module Appx -UseWindowsPowerShell
+          Add-AppxPackage -Path $bundle -ErrorAction Stop
+          $env:PATH += ';' + (Join-Path $env:LOCALAPPDATA 'Microsoft/WindowsApps')
+          (Join-Path $env:LOCALAPPDATA 'Microsoft/WindowsApps') >> $env:GITHUB_PATH
+          $tool = (Get-Command wingetcreate -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+          & $tool --version
+          if ($LASTEXITCODE) { throw 'WingetCreate did not start' }
+      - name: Submit update to microsoft/winget-pkgs
+        if: steps.check.outputs.submit == 'true'
+        env:
+          WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_CREATE_GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ([string]::IsNullOrWhiteSpace($env:WINGET_CREATE_GITHUB_TOKEN)) { throw 'Configure the winget-publish environment secret WINGET_CREATE_GITHUB_TOKEN' }
+          $expected = @('flyflippy.dotcheck.yaml', 'flyflippy.dotcheck.installer.yaml', 'flyflippy.dotcheck.locale.en-US.yaml')
+          $files = @(Get-ChildItem manifests -Force)
+          if ($files.Count -ne 3 -or ($files | Where-Object PSIsContainer) -or (Compare-Object $expected $files.Name -CaseSensitive)) { throw 'Unexpected manifest file set' }
+          $account = Invoke-RestMethod 'https://api.github.com/user' -Headers @{ Authorization = "Bearer $env:WINGET_CREATE_GITHUB_TOKEN" }
+          if ($account.login -ne 'flyflippy-prog') { throw 'WingetCreate token must belong to flyflippy-prog' }
+          $tool = (Get-Command wingetcreate -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+          & $tool submit --no-open --prtitle "Update: flyflippy.dotcheck to $env:RELEASE_VERSION" manifests
+          if ($LASTEXITCODE) { throw 'WinGet submission failed; inspect upstream before retrying' }
+          "WingetCreate submitted $env:RELEASE_VERSION. Microsoft validation, moderation and indexing are separate." >> $env:GITHUB_STEP_SUMMARY

@@ -70,9 +70,11 @@ Do not replace published assets in place.
 
 ## WinGet
 
-Follow [winget.md](winget.md) to generate and validate portable ZIP manifests and
-exercise install/upgrade/uninstall in a disposable Windows environment. Submission
-to microsoft/winget-pkgs is separate from publishing the GitHub Release.
+Follow [winget.md](winget.md) for portable ZIP manifests and disposable
+installation tests. Once the [WinGet submission workflow](winget.md#automatic-submission)
+is configured, publishing a stable GitHub Release starts manifest verification
+and submission automatically. Microsoft moderation and catalog indexing remain
+separate. Use the workflow's dry run before enabling submissions.
 
 Signing, other platforms/architectures, and changes to installation ownership
 require their own distribution tests. [licensing.md](licensing.md) describes

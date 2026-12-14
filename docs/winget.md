@@ -99,10 +99,46 @@ The test script refuses existing dotcheck installations. Local execution require
 the explicit `-AllowLocalInstallation` switch, WinGet 1.12 or later, and locally
 enabled manifests; it installs and removes a user-scoped test copy.
 
-## Submit
+## Automatic submission
+
+The separate `Submit WinGet release` workflow runs after a stable GitHub Release
+is published, not when a tag or draft is created. It downloads the public Windows
+ZIP and companion checksum, verifies both against GitHub release metadata,
+checks the tag commit and internal payload hashes, generates the same three
+manifests with the existing script, and runs WinGet validation. No package is
+rebuilt. The existing release lifecycle tests remain unchanged.
+
+Configure the repository environment `winget-publish` with deployment rules
+allowing the protected default branch and stable release tags (`v*`). Do not
+allow pull request refs to access this environment. Create a classic GitHub
+personal access token belonging to `flyflippy-prog`, with expiration and only
+`public_repo` scope (no `repo`, `delete_repo` or `workflow` scope). WingetCreate
+does not support fine-grained tokens for this submission flow. Store it as the
+environment secret `WINGET_CREATE_GITHUB_TOKEN`. Never paste it into a workflow,
+log, issue, or command argument. See the [WingetCreate token guide](https://github.com/microsoft/winget-create/blob/v1.28.1.0/doc/token.md).
+Only the submit step receives the token. The submission job installs a pinned,
+SHA-256-checked official WingetCreate bundle on a separate disposable runner.
+
+Before enabling automatic submission, manually run the workflow with the
+published tag and `submit=false` (the default). This verifies assets and saves
+the generated manifests without a token or a PR. Pull requests changing the
+workflow or generator also run this read-only verification. For a retry, run
+from `main` with the published tag and `submit=true`. The catalog and existing
+open submissions are checked first: an already present or newer version, or an
+open submission of the same version, is skipped; a competing package update
+stops the run for inspection. Do not retry blindly after an ambiguous failure.
+Overlapping releases may require a manual retry for the latest stable version.
+
+This automatically opens a normal PR, not a catalog publication. Microsoft
+must still validate, approve, merge and index it. Keep the token valid and
+review failures in Actions. The release is not rolled back if submission fails.
+A release published using a workflow's built-in `GITHUB_TOKEN` may not trigger
+the release event; the current manual Publish release step does trigger it.
+
+## Manual submission
 
 Copy the validated manifests into the community repository structure:
 `manifests/<publisher-initial>/<publisher>/<package>/<version>/`.
 Follow [Microsoft's submission guide](https://learn.microsoft.com/en-us/windows/package-manager/package/manifest).
-Submission is a separate PR to `microsoft/winget-pkgs`; these workflows do not
-submit it automatically. Never replace a published ZIP in place.
+Manual submission is also supported through WingetCreate when automation is
+not configured or needs recovery. Never replace a published ZIP in place.
