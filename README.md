@@ -12,25 +12,21 @@ treated as invalid, so automation cannot mistake unconfirmed test execution for 
 
 ## Quick start
 
-These instructions target v1.3.2. If it is not published yet, use the
-[latest published release](https://github.com/flyflippy-prog/dotcheck/releases/latest)
-and its versioned documentation.
+### Windows x64 via WinGet
 
-Download the [Windows x64 ZIP](https://github.com/flyflippy-prog/dotcheck/releases/download/v1.3.2/dotcheck-1.3.2-win-x64.zip) and [SHA-256 file](https://github.com/flyflippy-prog/dotcheck/releases/download/v1.3.2/dotcheck-1.3.2-win-x64.zip.sha256) for v1.3.2 into a new directory. In that directory:
+Install from the official WinGet community catalog:
 
 ```powershell
-$zip = '.\dotcheck-1.3.2-win-x64.zip'
-$expected = ((Get-Content -LiteralPath "$zip.sha256" -Raw).Trim() -split '\s+')[0]
-if ($expected -notmatch '^[0-9a-fA-F]{64}$' -or (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw 'ZIP checksum mismatch' }
-if (Test-Path '.\dotcheck-1.3.2-win-x64') { throw 'Choose a new extraction directory' }
-Expand-Archive -LiteralPath $zip -DestinationPath .
-$dc = (Resolve-Path '.\dotcheck-1.3.2-win-x64\dotcheck.exe').Path
-& $dc --version -Json
+winget install --id flyflippy.dotcheck --exact --source winget
 ```
 
-The managed ZIP includes the .NET 11 runtime. Report and journal inspection need
-neither a separate runtime nor PowerShell; PowerShell is the shell used in these
-examples. Build/Run use your project's SDK. PATH registration is optional.
+Open a new terminal and run `dotcheck --version`. For an existing WinGet
+installation, use `winget upgrade --id flyflippy.dotcheck --exact --source winget`.
+
+For Ubuntu x64 or manual Windows installation, see the
+[installation guide](docs/installation.md). Set `$dc` to the extracted executable
+path when following the PowerShell examples with a manually installed copy.
+Report and journal inspection are self-contained. Build and Run use your project's SDK.
 
 ### Try it without a project or SDK
 
@@ -38,6 +34,7 @@ Download a synthetic failing TRX fixture and inspect it twice:
 
 ```powershell
 Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/flyflippy-prog/dotcheck/v1.0.0/tests/fixtures/failed.trx' -OutFile .\failed.trx
+$dc = 'dotcheck' # Use the extracted executable path for a manual installation.
 & $dc -Path .\failed.trx -Mode Failed -Top 1
 & $dc -Path .\failed.trx -Mode Detail -Test Synthetic.Fail -Top 1 -StackLines 2
 ```
@@ -139,8 +136,8 @@ should add `-Full`; plain `-Json` still uses the full contract.
 `--version`, `-MaxOutputBytes`, `-CheckReuse`, `nextCommand` and report identity
 verification are new in v1.1.0. Outcome classifications also changed; see the [release notes](https://github.com/flyflippy-prog/dotcheck/releases/tag/v1.1.0).
 
-WinGet publication is pending ([initial v1.0.0 submission](https://github.com/microsoft/winget-pkgs/pull/458040)).
-Use GitHub Releases until the package is indexed.
+Use `winget show --id flyflippy.dotcheck --exact --source winget --versions`
+to check which releases are indexed in the catalog.
 
 ## Builds, tests, and report inspection
 
