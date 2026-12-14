@@ -54,6 +54,9 @@ Option names are case-insensitive. Both `-MaxOutputBytes` and `--maxoutputbytes`
 are accepted. See the [CLI inventory](compatibility.md#complete-cli-inventory)
 for the option names.
 
+For Microsoft.Testing.Platform, see the
+[smoke-tested combination](compatibility.md#native-execution).
+
 Linux sandboxes must allow the isolated worker to create a session, become a
 child subreaper, wait for children and use pidfds. A startup refusal reports an
 `owned_worker_*` condition before the requested native command starts.

@@ -246,9 +246,10 @@ pwsh -NoProfile -File .\scripts\verify.ps1 -NativeAot
 ```
 
 Linux Native AOT, Alpine, other operating systems and ARM64 require their own verification.
-The Linux test gate covers VSTest. The Microsoft.Testing.Platform release smoke
-covers a specific Windows x64 SDK, runner and TRX extension combination with a
-test filter. See the [compatibility contract](docs/compatibility.md) and
+The Linux test gate covers VSTest on both Ubuntu releases. The separate
+Microsoft.Testing.Platform smoke covers one SDK, runner and TRX extension
+combination on Windows x64 and Ubuntu 26.04 x64.
+See the [compatibility contract](docs/compatibility.md) and
 [development guide](docs/development.md) for verification commands.
 
 ## License
@@ -300,7 +301,7 @@ These instructions apply to dotcheck v1.3.2.
 - Enable `-LogPath <new-private-file>` only when full raw evidence is needed: TRX, journals and raw logs may contain secrets despite displayed diagnostic redaction; keep them private and review before sharing.
 - Summed report durations are not parallel wall-clock time; aggregate counts include separate attempts.
 - `-Runner Auto` reads the nearest ancestor global.json. Actual MTP requires its TRX extension, filter support, and a separate runtime gate; simulator coverage is not proof.
-- Self-contained Windows x64 and Ubuntu x64 executables need neither PowerShell nor an installed .NET runtime. Build/Run need the project SDK. Use the Linux tar.gz from Bash and select VSTest on Linux. Check the platform and runner gates before claiming support for other distributions, ARM64, Linux Native AOT or MTP.
+- Self-contained Windows x64 and Ubuntu x64 executables need neither PowerShell nor an installed .NET runtime. Build/Run need the project SDK. Use the Linux tar.gz from Bash. VSTest is verified on Ubuntu 24.04 and 26.04 x64. For MTP, check the smoke-tested SDK, runner and TRX extension combination in the compatibility guide before relying on it in CI.
 - Minimal Ubuntu images need the documented system libraries, including ICU. Linux worktree and journal locks share scope only across processes with the same UID and network namespace. Use separate outputs and journals or external coordination for shared container mounts.
 - Use the verified installed command; if command resolution is uncertain, invoke its explicit executable path. Installation and PATH changes require user authorization. Open a new shell after registration.
 - For manual upgrades, keep the previous executable in a separate directory. Use the installation method's removal commands; do not remove foreign commands or files.
