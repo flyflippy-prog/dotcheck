@@ -62,8 +62,12 @@ Native arguments use `ProcessStartInfo.ArgumentList`, without shell interpolatio
 On Linux, `dotnet` and `git` are resolved in PATH order. Empty PATH entries
 are skipped. A candidate must exist and be executable by the current process.
 Symbolic links to executable targets are accepted.
-VSTest runs in the published smoke gate. The separate MTP smoke exercises a
-specific Windows x64 SDK, runner and TRX extension combination with a test filter.
+VSTest runs in the published smoke gate. The separate Microsoft.Testing.Platform
+smoke runs on Windows x64 at release and in the Ubuntu 26.04 x64 package job.
+It uses the SDK pinned by the checkout and MSTest.Sdk 4.5.3 (MTP and TRX report
+extension 2.5.3). It checks passing, failing and unmatched filters and rejects
+replay of a recorded success whose TRX has been removed. Ubuntu 24.04 and the
+restricted Docker profile run the VSTest checks.
 Relative results paths resolve from the caller's current directory.
 The worktree lock refuses competing dotcheck runs immediately. Linux lock keys
 resolve existing symbolic links and preserve path case. Linux worktree and

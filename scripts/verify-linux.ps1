@@ -1,5 +1,5 @@
 #requires -Version 7.0
-param([string]$PackageOutputDirectory, [string]$Archive, [switch]$RestrictedDocker)
+param([string]$PackageOutputDirectory, [string]$Archive, [switch]$RestrictedDocker, [switch]$MtpSmoke)
 
 $ErrorActionPreference = 'Stop'
 if (-not $IsLinux -or [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') {
@@ -68,6 +68,9 @@ try {
         (Join-Path $repo 'tests/Simulator/bin/Release/net11.0/dotnet'))
     Invoke-Checked $pwsh @('-NoProfile', '-File', 'tests/linux-smoke.ps1', '-Tool', $tool,
         '-Simulator', (Join-Path $repo 'tests/Simulator/bin/Release/net11.0/dotnet'))
+    if ($MtpSmoke) {
+        Invoke-Checked $pwsh @('-NoProfile', '-File', 'tests/mtp-smoke.ps1', '-Tool', $tool)
+    }
     if ($RestrictedDocker) {
         Invoke-Checked $pwsh @('-NoProfile', '-File', 'scripts/verify-linux-restricted.ps1', '-Tool', $tool)
     }

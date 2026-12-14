@@ -46,6 +46,10 @@ new privileges, no network and a read-only root. A test-only preload library
 stacks a filter in the isolated worker for specific syscall refusals and
 verifies that the cleanup lease stays held until the child is reaped.
 
+The Ubuntu 26.04 package job also runs the shared MTP smoke on the extracted
+binary. Use `-MtpSmoke` with `verify-linux.ps1` to include it locally, or run
+`./tests/mtp-smoke.ps1 -Tool <dotcheck>` on its own against the intended binary.
+
 ## Focused checks
 
 ```powershell
