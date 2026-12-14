@@ -1,5 +1,28 @@
 # Installation
 
+## Windows x64 via WinGet
+
+Install the community catalog package for the current user:
+
+```powershell
+winget install --id flyflippy.dotcheck --exact --source winget --scope user
+```
+
+Open a new terminal and run `dotcheck --version`. To upgrade or remove a
+WinGet-managed installation, use the corresponding command:
+
+```powershell
+winget upgrade --id flyflippy.dotcheck --exact --source winget
+winget uninstall --id flyflippy.dotcheck --exact --source winget
+```
+
+WinGet removes the previous managed installation before installing the new
+version.
+
+Use `winget show --id flyflippy.dotcheck --exact --source winget --versions`
+to see which versions are indexed. Catalog updates follow a separate submission
+and indexing process after a GitHub Release.
+
 ## Linux x64
 
 Install the system libraries before running the self-contained package on a
@@ -83,12 +106,6 @@ use the previously registered executable's `-Uninstall` to remove owned
 registration, then register the new executable with `-Install` if needed. Open a
 new shell and confirm the resolved command and version. Keep the previous ZIP
 and directory for rollback. Never mix manual registration with a package manager.
-
-## WinGet status
-
-The initial v1.0.0 [WinGet submission](https://github.com/microsoft/winget-pkgs/pull/458040)
-is pending. Use the ZIP until the exact package ID `flyflippy.dotcheck` is indexed.
-Local manifest validation and installation tests do not establish catalog availability.
 
 ## Manual removal and rollback
 

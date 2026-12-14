@@ -1,10 +1,11 @@
 # WinGet distribution
 
-The [initial v1.0.0 submission](https://github.com/microsoft/winget-pkgs/pull/458040)
-is pending. GitHub Releases are the public download channel. Do not advertise a
-catalog installation command until indexing by the exact ID is confirmed.
-Later GitHub releases are independent of the pending v1.0.0 submission; preserve the
-original v1.0.0 tag, archive, checksum and version-specific URLs.
+The official community catalog lists `flyflippy.dotcheck` for Windows x64.
+See the [installation guide](installation.md#windows-x64-via-winget) for
+installation, upgrade, and removal. The initial [v1.0.0 submission](https://github.com/microsoft/winget-pkgs/pull/458040)
+and the [v1.3.2 update](https://github.com/microsoft/winget-pkgs/pull/506066) have merged.
+Each catalog update follows a separate submission after the GitHub Release.
+Preserve published tags, archives, checksums, and version-specific URLs.
 
 The WinGet manifest uses a ZIP containing the Windows x64 executable.
 The installation instructions select user scope. The ZIP includes documentation,
@@ -35,10 +36,10 @@ Publish the verified ZIP from the draft GitHub Release, then run:
 
 ```powershell
 pwsh -NoProfile -File .\scripts\new-winget-manifest.ps1 `
-  -Archive .\artifacts\dotcheck-1.0.0-win-x64.zip `
+  -Archive .\artifacts\dotcheck-1.3.2-win-x64.zip `
   -PackageIdentifier flyflippy.dotcheck `
   -RepositoryUrl https://github.com/flyflippy-prog/dotcheck `
-  -InstallerUrl https://github.com/flyflippy-prog/dotcheck/releases/download/v1.0.0/dotcheck-1.0.0-win-x64.zip
+  -InstallerUrl https://github.com/flyflippy-prog/dotcheck/releases/download/v1.3.2/dotcheck-1.3.2-win-x64.zip
 ```
 
 The script reads the version, architecture, and executable path from the actual
