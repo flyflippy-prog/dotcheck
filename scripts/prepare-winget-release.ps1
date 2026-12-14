@@ -114,7 +114,6 @@ if ($clientVersion -lt [version]'1.12') {
         (Get-FileHash $bundle -Algorithm SHA256).Hash -ne '65dea9c01ce08ee7b763366b27c0e651f97db857c11ca9b9c301826c10092f2e') { throw 'WinGet bootstrap checksum mismatch' }
     Expand-Archive -LiteralPath $dependenciesZip -DestinationPath (Join-Path $bootstrap 'dependencies')
     $dependencies = @(Get-ChildItem (Join-Path $bootstrap 'dependencies/x64') -File -Recurse | Where-Object Extension -in '.msix', '.appx' | Select-Object -ExpandProperty FullName)
-    Import-Module Appx -UseWindowsPowerShell
     Add-AppxPackage -Path $bundle -DependencyPath $dependencies -ForceApplicationShutdown -ErrorAction Stop
     $env:PATH += ';' + (Join-Path $env:LOCALAPPDATA 'Microsoft/WindowsApps')
     $winget = Get-Command winget -CommandType Application -ErrorAction Stop | Select-Object -First 1

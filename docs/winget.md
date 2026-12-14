@@ -111,11 +111,17 @@ rebuilt. The existing release lifecycle tests remain unchanged.
 Configure the repository environment `winget-publish` with deployment rules
 allowing the protected default branch and stable release tags (`v*`). Do not
 allow pull request refs to access this environment. Create a classic GitHub
-personal access token belonging to `flyflippy-prog`, with expiration and only
+personal access token belonging to `flyflippy-prog`, with no expiration and only
 `public_repo` scope (no `repo`, `delete_repo` or `workflow` scope). WingetCreate
 does not support fine-grained tokens for this submission flow. Store it as the
 environment secret `WINGET_CREATE_GITHUB_TOKEN`. Never paste it into a workflow,
 log, issue, or command argument. See the [WingetCreate token guide](https://github.com/microsoft/winget-create/blob/v1.28.1.0/doc/token.md).
+Store it interactively from a terminal:
+
+```powershell
+gh secret set WINGET_CREATE_GITHUB_TOKEN --env winget-publish --repo flyflippy-prog/dotcheck
+```
+
 Only the submit step receives the token. The submission job installs a pinned,
 SHA-256-checked official WingetCreate bundle on a separate disposable runner.
 

@@ -8,6 +8,8 @@ on:
       - '.github/workflows/winget-submit.yml'
       - 'scripts/prepare-winget-release.ps1'
       - 'scripts/new-winget-manifest.ps1'
+      - 'scripts/check-winget-submission.ps1'
+      - 'tests/winget-submission.ps1'
   workflow_dispatch:
     inputs:
       tag:
@@ -43,6 +45,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: ./scripts/prepare-winget-release.ps1 -Tag $env:RELEASE_TAG
+      - name: Check idempotency without credentials
+        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && !inputs.submit)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ steps.prepare.outputs.version }}
+        run: |
+          ./tests/winget-submission.ps1
+          $decision = ./scripts/check-winget-submission.ps1 -Version $env:RELEASE_VERSION
+          "Dry run catalog decision: $decision" >> $env:GITHUB_STEP_SUMMARY
       - name: Smoke-test pinned WingetCreate without credentials
         if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && !inputs.submit)
         run: |
@@ -50,7 +61,6 @@ jobs:
           $bundle = Join-Path $env:RUNNER_TEMP 'wingetcreate.msixbundle'
           Invoke-WebRequest 'https://github.com/microsoft/winget-create/releases/download/v1.28.1.0/Microsoft.WindowsPackageManagerManifestCreator_1.28.1.0_8wekyb3d8bbwe.msixbundle' -OutFile $bundle -TimeoutSec 120
           if ((Get-FileHash $bundle -Algorithm SHA256).Hash -ne '1f79ccf1afbd29f10142c72af13c3adcd37220ce993d5ed5603d408861a16bf2') { throw 'WingetCreate bundle checksum mismatch' }
-          Import-Module Appx -UseWindowsPowerShell
           # WingetCreate needs the C++ Desktop framework. Use the same verified
           # Microsoft dependency archive as the WinGet bootstrap.
           $deps = Join-Path $env:RUNNER_TEMP 'wingetcreate-dependencies.zip'
@@ -78,7 +88,7 @@ jobs:
 
   submit:
     needs: prepare
-    if: github.repository == 'flyflippy-prog/dotcheck' && (github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.submit))
+    if: github.repository == 'flyflippy-prog/dotcheck' && ((github.event_name == 'release' && startsWith(github.ref, 'refs/tags/v') && github.ref_name == github.event.release.tag_name) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.submit))
     runs-on: windows-2025
     timeout-minutes: 15
     concurrency:
@@ -91,40 +101,17 @@ jobs:
     env:
       RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
     steps:
+      - name: Check out verification scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Check catalog and open submissions
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $version = $env:RELEASE_VERSION
-          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid release version' }
-          $items = gh api 'repos/microsoft/winget-pkgs/contents/manifests/f/flyflippy/dotcheck?ref=master'
-          if ($LASTEXITCODE) { throw 'Could not read the upstream package directory' }
-          $versions = @($items | ConvertFrom-Json | Where-Object { $_.type -eq 'dir' })
-          if ($versions.Count -eq 0 -or ($versions | Where-Object { $_.name -notmatch '^\d+\.\d+\.\d+$' })) { throw 'Unexpected catalog version directory' }
-          if ($versions | Where-Object { [version]$_.name -ge [version]$version }) {
-            'submit=false' >> $env:GITHUB_OUTPUT
-            "No submission needed: $version or a newer version is already in winget-pkgs." >> $env:GITHUB_STEP_SUMMARY
-            return
-          }
-          $search = gh api --method GET search/issues -f 'q=repo:microsoft/winget-pkgs is:pr is:open "flyflippy.dotcheck"' -f per_page=100
-          if ($LASTEXITCODE) { throw 'Could not search open WinGet pull requests' }
-          $result = $search | ConvertFrom-Json
-          if ($result.incomplete_results -or $result.total_count -gt 100) { throw 'Incomplete pull request search; inspect before retrying' }
-          foreach ($pr in $result.items) {
-            $files = gh api "repos/microsoft/winget-pkgs/pulls/$($pr.number)/files?per_page=100"
-            if ($LASTEXITCODE) { throw 'Could not inspect an open submission' }
-            $paths = @($files | ConvertFrom-Json | Where-Object { $_.filename -like 'manifests/f/flyflippy/dotcheck/*' })
-            if ($paths.Count -eq 0) { continue }
-            if ($paths.Count -eq 3 -and @($paths | Where-Object { $_.status -eq 'added' -and $_.filename -like "manifests/f/flyflippy/dotcheck/$version/*" }).Count -eq 3) {
-              'submit=false' >> $env:GITHUB_OUTPUT
-              "A submission for $version already exists: $($pr.html_url)" >> $env:GITHUB_STEP_SUMMARY
-              return
-            }
-            throw "Another update is open: $($pr.html_url). Retry after it is resolved."
-          }
-          'submit=true' >> $env:GITHUB_OUTPUT
+          ./scripts/check-winget-submission.ps1 -Version $env:RELEASE_VERSION >> $env:GITHUB_OUTPUT
       - name: Download verified manifests
         if: steps.check.outputs.submit == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -138,7 +125,6 @@ jobs:
           $bundle = Join-Path $env:RUNNER_TEMP 'wingetcreate.msixbundle'
           Invoke-WebRequest 'https://github.com/microsoft/winget-create/releases/download/v1.28.1.0/Microsoft.WindowsPackageManagerManifestCreator_1.28.1.0_8wekyb3d8bbwe.msixbundle' -OutFile $bundle -TimeoutSec 120
           if ((Get-FileHash $bundle -Algorithm SHA256).Hash -ne '1f79ccf1afbd29f10142c72af13c3adcd37220ce993d5ed5603d408861a16bf2') { throw 'WingetCreate bundle checksum mismatch' }
-          Import-Module Appx -UseWindowsPowerShell
           # WingetCreate needs the C++ Desktop framework. Use the same verified
           # Microsoft dependency archive as the WinGet bootstrap.
           $deps = Join-Path $env:RUNNER_TEMP 'wingetcreate-dependencies.zip'
@@ -156,9 +142,15 @@ jobs:
           # is parsed as an invalid verb and exits one.
           $helpText = & $tool
           if ($LASTEXITCODE -ne 0 -or ($helpText -join ' ') -notmatch '\b1\.28\.1\.0\b') { throw 'Pinned WingetCreate did not start' }
+      - name: Recheck catalog immediately before submission
+        id: recheck
+        if: steps.check.outputs.submit == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/check-winget-submission.ps1 -Version $env:RELEASE_VERSION >> $env:GITHUB_OUTPUT
       - name: Submit update to microsoft/winget-pkgs
         id: submission
-        if: steps.check.outputs.submit == 'true'
+        if: steps.recheck.outputs.submit == 'true'
         env:
           WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_CREATE_GITHUB_TOKEN }}
         run: |
@@ -180,13 +172,13 @@ jobs:
           "number=$number" >> $env:GITHUB_OUTPUT
           "Submitted: $($urls[0])" >> $env:GITHUB_STEP_SUMMARY
       - name: Verify the submitted PR
-        if: steps.check.outputs.submit == 'true'
+        if: steps.recheck.outputs.submit == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ steps.submission.outputs.number }}
         run: |
           $ErrorActionPreference = 'Stop'
-          if ($env:PR_NUMBER -notmatch '^[0-9]+) { throw 'Invalid PR number' }
+          if ($env:PR_NUMBER -notmatch '^[0-9]+$') { throw 'Invalid PR number' }
           $pr = gh api "repos/microsoft/winget-pkgs/pulls/$env:PR_NUMBER"
           if ($LASTEXITCODE) { throw 'Could not verify the submitted PR; inspect before retrying' }
           $pr = $pr | ConvertFrom-Json
