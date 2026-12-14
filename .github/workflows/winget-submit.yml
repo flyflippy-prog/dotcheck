@@ -71,13 +71,17 @@ jobs:
           $vc = @(Get-ChildItem (Join-Path $depDir 'x64') -Recurse -File | Where-Object { $_.Name -match 'VCLibs.*Desktop' -and $_.Extension -in '.appx', '.msix' } | Select-Object -ExpandProperty FullName)
           if ($vc.Count -ne 1) { throw 'Expected the x64 C++ Desktop framework package' }
           Add-AppxPackage -Path $bundle -DependencyPath $vc -ErrorAction Stop
-          $env:PATH += ';' + (Join-Path $env:LOCALAPPDATA 'Microsoft/WindowsApps')
-          (Join-Path $env:LOCALAPPDATA 'Microsoft/WindowsApps') >> $env:GITHUB_PATH
-          $tool = (Get-Command wingetcreate -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
-          # In this pinned version the no-argument help exits zero; --version
-          # is parsed as an invalid verb and exits one.
-          $helpText = & $tool
-          if ($LASTEXITCODE -ne 0 -or ($helpText -join ' ') -notmatch '\b1\.28\.1\.0\b') { throw 'Pinned WingetCreate did not start' }
+          $app = Get-AppxPackage Microsoft.WindowsPackageManagerManifestCreator
+          if (@($app).Count -ne 1 -or $app.Version -ne '1.28.1.0') { throw 'Unexpected WingetCreate package version' }
+          $tool = Join-Path $env:LOCALAPPDATA 'Microsoft/WindowsApps/wingetcreate.exe'
+          $stdout = Join-Path $env:RUNNER_TEMP 'wingetcreate-help.txt'
+          $stderr = Join-Path $env:RUNNER_TEMP 'wingetcreate-help-error.txt'
+          $process = Start-Process -FilePath $tool -ArgumentList @('submit', '--help') -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          $helpText = (Get-Content $stdout -Raw) + (Get-Content $stderr -Raw)
+          # The CLI may return 1 for help. Require the actual submit usage.
+          if ($process.ExitCode -notin 0,1 -or $helpText -notmatch '\b1\.28\.1\.0\b' -or $helpText -notmatch '--prtitle') {
+              throw "Pinned WingetCreate help failed (exit $($process.ExitCode), help characters $($helpText.Length))"
+          }
       - name: Preserve verified manifests
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -135,13 +139,17 @@ jobs:
           $vc = @(Get-ChildItem (Join-Path $depDir 'x64') -Recurse -File | Where-Object { $_.Name -match 'VCLibs.*Desktop' -and $_.Extension -in '.appx', '.msix' } | Select-Object -ExpandProperty FullName)
           if ($vc.Count -ne 1) { throw 'Expected the x64 C++ Desktop framework package' }
           Add-AppxPackage -Path $bundle -DependencyPath $vc -ErrorAction Stop
-          $env:PATH += ';' + (Join-Path $env:LOCALAPPDATA 'Microsoft/WindowsApps')
-          (Join-Path $env:LOCALAPPDATA 'Microsoft/WindowsApps') >> $env:GITHUB_PATH
-          $tool = (Get-Command wingetcreate -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
-          # In this pinned version the no-argument help exits zero; --version
-          # is parsed as an invalid verb and exits one.
-          $helpText = & $tool
-          if ($LASTEXITCODE -ne 0 -or ($helpText -join ' ') -notmatch '\b1\.28\.1\.0\b') { throw 'Pinned WingetCreate did not start' }
+          $app = Get-AppxPackage Microsoft.WindowsPackageManagerManifestCreator
+          if (@($app).Count -ne 1 -or $app.Version -ne '1.28.1.0') { throw 'Unexpected WingetCreate package version' }
+          $tool = Join-Path $env:LOCALAPPDATA 'Microsoft/WindowsApps/wingetcreate.exe'
+          $stdout = Join-Path $env:RUNNER_TEMP 'wingetcreate-help.txt'
+          $stderr = Join-Path $env:RUNNER_TEMP 'wingetcreate-help-error.txt'
+          $process = Start-Process -FilePath $tool -ArgumentList @('submit', '--help') -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          $helpText = (Get-Content $stdout -Raw) + (Get-Content $stderr -Raw)
+          # The CLI may return 1 for help. Require the actual submit usage.
+          if ($process.ExitCode -notin 0,1 -or $helpText -notmatch '\b1\.28\.1\.0\b' -or $helpText -notmatch '--prtitle') {
+              throw "Pinned WingetCreate help failed (exit $($process.ExitCode), help characters $($helpText.Length))"
+          }
       - name: Recheck catalog immediately before submission
         id: recheck
         if: steps.check.outputs.submit == 'true'
@@ -161,7 +169,7 @@ jobs:
           if ($files.Count -ne 3 -or ($files | Where-Object PSIsContainer) -or (Compare-Object $expected $files.Name -CaseSensitive)) { throw 'Unexpected manifest file set' }
           $account = Invoke-RestMethod 'https://api.github.com/user' -Headers @{ Authorization = "Bearer $env:WINGET_CREATE_GITHUB_TOKEN" }
           if ($account.login -ne 'flyflippy-prog') { throw 'WingetCreate token must belong to flyflippy-prog' }
-          $tool = (Get-Command wingetcreate -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+          $tool = Join-Path $env:LOCALAPPDATA 'Microsoft/WindowsApps/wingetcreate.exe'
           $output = & $tool submit --no-open --prtitle "Update: flyflippy.dotcheck to $env:RELEASE_VERSION" manifests
           $code = $LASTEXITCODE
           $output | Write-Output
