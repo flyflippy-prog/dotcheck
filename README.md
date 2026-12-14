@@ -81,6 +81,18 @@ the compiler, test framework, debugger or CI system.
 
 ## Coding agents: run once, investigate the evidence
 
+For `AGENTS.md` or `CLAUDE.md`, start with this instruction. The
+[complete agent guidance](#complete-section-to-copy-into-agentsmd) covers
+output limits, runner selection and sandbox requirements.
+
+> Use `dotcheck -Build -Project <project>` for build diagnostics and
+> `dotcheck -Run -Project <test-project>` to run tests. Use the exit code to
+> decide whether the check passed. Inspect an existing TRX with
+> `dotcheck -Path <report.trx>`, or replay a journaled run with
+> `dotcheck -RunId <id> -JournalPath <journal>`. If JSON reports
+> `outputTruncated`, inspect the saved
+> evidence before drawing conclusions about omitted diagnostics.
+
 Starting in v1.2.0, `-Run` defaults to compact Summary text. Use `-Full` for the
 previous detailed text, `-Json` for full structured output, or `-Json -Compact`
 for concise structured facts. Explicit diagnostic modes remain detailed.
@@ -234,8 +246,9 @@ pwsh -NoProfile -File .\scripts\verify.ps1 -NativeAot
 ```
 
 Linux Native AOT, Alpine, other operating systems and ARM64 require their own verification.
-Microsoft.Testing.Platform has a separate filtered Windows TRX smoke test. See the
-[compatibility contract](docs/compatibility.md) for supported behavior and
+The Linux test gate covers VSTest. The Microsoft.Testing.Platform release smoke
+covers a specific Windows x64 SDK, runner and TRX extension combination with a
+test filter. See the [compatibility contract](docs/compatibility.md) and
 [development guide](docs/development.md) for verification commands.
 
 ## License

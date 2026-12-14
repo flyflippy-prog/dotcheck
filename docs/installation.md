@@ -42,7 +42,18 @@ sha256sum --strict -c "$archive.sha256" &&
 ```
 
 Invoke the extracted executable by path in CI. It includes the .NET runtime.
-`-Build` and `-Run` use the project SDK, and the Linux test gate uses VSTest.
+Build and test commands use the project SDK. From the project workspace, use
+the path to the extracted executable and select VSTest, which the Linux gate
+exercises:
+
+```bash
+"/path/to/dotcheck" --run --project ./tests/App.Tests/App.Tests.csproj --runner VSTest
+```
+
+Option names are case-insensitive. Both `-MaxOutputBytes` and `--maxoutputbytes`
+are accepted. See the [CLI inventory](compatibility.md#complete-cli-inventory)
+for the option names.
+
 Linux sandboxes must allow the isolated worker to create a session, become a
 child subreaper, wait for children and use pidfds. A startup refusal reports an
 `owned_worker_*` condition before the requested native command starts.
