@@ -68,6 +68,17 @@ Review the draft's notes, source revision, assets, and checksums before publishi
 Download the published ZIP and verify its hash before preparing WinGet manifests.
 Do not replace published assets in place.
 
+## Mise
+
+The GitHub backend installs directly from the published release assets, so no
+separate submission, token, or rebuilt package is needed. The
+`Mise installation` workflow verifies the public Linux x64 archive on Ubuntu
+24.04 and 26.04 after a stable GitHub Release is published. It also runs on
+relevant pull requests or by manual dispatch for an existing stable tag.
+Keep the versioned Linux archive layout, executable permissions and checksums
+compatible. A failed post-publication check does not replace or roll back the
+release; investigate before advertising the new version.
+
 ## WinGet
 
 Follow [winget.md](winget.md) for portable ZIP manifests and disposable

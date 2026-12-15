@@ -23,10 +23,21 @@ winget install --id flyflippy.dotcheck --exact --source winget
 Open a new terminal and run `dotcheck --version`. For an existing WinGet
 installation, use `winget upgrade --id flyflippy.dotcheck --exact --source winget`.
 
-For Ubuntu x64 or manual Windows installation, see the
-[installation guide](docs/installation.md). Set `$dc` to the extracted executable
-path when following the PowerShell examples with a manually installed copy.
-Report and journal inspection are self-contained. Build and Run use your project's SDK.
+### Ubuntu x64 via Mise
+
+With [Mise](https://mise.jdx.dev/) installed and the required Ubuntu system
+libraries available, install directly from GitHub Releases (no registry entry required):
+
+```bash
+mise use -g github:flyflippy-prog/dotcheck@latest
+mise exec -- dotcheck --version
+```
+
+See the [installation guide](docs/installation.md#linux-x64) for prerequisites,
+version pinning, upgrades, removal and manual downloads. For manual Windows
+installation, set `$dc` to the extracted executable path in the PowerShell
+examples below. Report and journal inspection are self-contained. Build and Run
+use your project's SDK.
 
 ### Try it without a project or SDK
 
