@@ -50,6 +50,25 @@ The Ubuntu 26.04 package job also runs the shared MTP smoke on the extracted
 binary. Use `-MtpSmoke` with `verify-linux.ps1` to include it locally, or run
 `./tests/mtp-smoke.ps1 -Tool <dotcheck>` on its own against the intended binary.
 
+## Mise distribution
+
+The separate [Mise installation workflow](../.github/workflows/mise.yml)
+installs the published Linux package through Mise on both supported Ubuntu
+versions, checks payload integrity, command resolution and TRX inspection,
+changes versions, and removes the tool. It does not rebuild dotcheck.
+To run the same check in a disposable Ubuntu x64 environment with Mise,
+GitHub CLI, jq and the system libraries from the installation guide:
+
+```bash
+bash tests/mise-install.sh v1.3.2
+```
+
+The test uses temporary Mise configuration and installation directories; its
+cleanup removes only those directories. The GitHub CLI may need authentication for release metadata requests. CI
+reuses its read-only GitHub token for Mise installation requests to avoid
+anonymous API rate limits. The token is not exported to installed dotcheck
+commands; the test checks their execution environment.
+
 ## Focused checks
 
 ```powershell

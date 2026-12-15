@@ -1,0 +1,54 @@
+name: Mise installation
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/mise.yml'
+      - 'tests/mise-install.sh'
+      - 'scripts/package.ps1'
+      - 'README.md'
+      - 'docs/installation.md'
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published stable tag (empty selects latest stable release)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    if: github.repository == 'flyflippy-prog/dotcheck' && (github.event_name != 'release' || (github.event.release.prerelease == false && github.event.release.draft == false))
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - name: Check out verification scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install pinned Mise
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/mise-bin"
+          curl --fail --silent --show-error --location --retry 3 --max-time 120 \
+            https://github.com/jdx/mise/releases/download/v2026.12.8/mise-v2026.12.8-linux-x64 \
+            --output "$RUNNER_TEMP/mise-bin/mise"
+          printf '%s  %s\n' c2857f0ac537563ddd883127d8f7f8278d9cce7bf3705559eb4bf19ff7116b1d "$RUNNER_TEMP/mise-bin/mise" | sha256sum --strict -c -
+          chmod 755 "$RUNNER_TEMP/mise-bin/mise"
+          "$RUNNER_TEMP/mise-bin/mise" --version
+          printf '%s\n' "$RUNNER_TEMP/mise-bin" >> "$GITHUB_PATH"
+      - name: Verify published Linux package installation and lifecycle
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: bash tests/mise-install.sh "$RELEASE_TAG"

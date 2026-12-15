@@ -30,6 +30,50 @@ minimal Ubuntu image. Both releases need `libc6`, `libgcc-s1`, `libstdc++6`,
 `zlib1g`, `libssl3t64` and `libgssapi-krb5-2`. Install `libicu74` on Ubuntu
 24.04 or `libicu78` on Ubuntu 26.04 for Unicode and locale support.
 
+### Mise (Ubuntu 24.04 and 26.04 x64)
+
+With [Mise](https://mise.jdx.dev/getting-started.html) installed, use its
+[GitHub backend](https://mise.jdx.dev/dev-tools/backends/github.html) to install
+the published self-contained package without root access (system libraries
+above must already be installed). Use Mise v2026.12.8 or later; the workflow
+tests that version. No dotcheck registry shorthand or GitHub token is required
+for public releases, subject to GitHub API rate limits. If GitHub returns an
+API rate-limit error, authenticate Mise using an existing read-only GitHub
+token as described in its [GitHub token guide](https://mise.jdx.dev/dev-tools/github-tokens.html).
+GitHub Actions can use its built-in token with `contents: read`; no PAT is needed.
+
+```bash
+mise use -g github:flyflippy-prog/dotcheck@latest
+mise exec -- dotcheck --version -Json
+```
+
+With Mise activated in your shell, run `dotcheck` directly. In CI and coding
+agents, use `mise exec -- dotcheck` to avoid requiring interactive activation.
+For a project-specific pinned version, run from the project directory:
+
+```bash
+mise use github:flyflippy-prog/dotcheck@1.3.2
+mise exec -- dotcheck --version
+```
+
+For reproducible CI, pin a tested version and commit the project's Mise config
+and lockfile when enabled. The first Linux release is v1.3.0. To switch the
+global installation to the latest release or remove the global request and its
+unused installations:
+
+```bash
+mise use -g github:flyflippy-prog/dotcheck@latest
+mise unuse -g github:flyflippy-prog/dotcheck
+```
+
+The global and project requests are separate; remove a project request without
+`-g` from its project directory. Keep manual and package-managed copies distinct.
+Mise selects release assets by platform and verifies their checksums. The
+existing Ubuntu x64 support boundary remains unchanged; do not infer support
+for ARM64, macOS or Alpine from the use of Mise.
+
+### Manual Linux archive
+
 For Ubuntu 24.04 or 26.04 x64, download the matching `dotcheck-<version>-linux-x64.tar.gz`
 and its `.sha256` file from the [release assets](https://github.com/flyflippy-prog/dotcheck/releases).
 Use a new directory and substitute the downloaded filename:
@@ -41,7 +85,7 @@ sha256sum --strict -c "$archive.sha256" &&
   "./${archive%.tar.gz}/dotcheck" --version -Json
 ```
 
-Invoke the extracted executable by path in CI. It includes the .NET runtime.
+For manual installs, invoke the extracted executable by path in CI. It includes the .NET runtime.
 Build and test commands use the project SDK. From the project workspace, use
 the path to the extracted executable and select VSTest, which the Linux gate
 exercises:
