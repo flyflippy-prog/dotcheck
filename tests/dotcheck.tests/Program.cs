@@ -16,6 +16,18 @@ void Invalid(string code, Action action, string name)
     catch (CliError e) { Check(e.Message == code, name); }
 }
 Options Opt(params string[] a) { var o = Options.Parse(a); o.Validate(); return o; }
+var posix = Opt("--run", "--project", "app.csproj", "--no-build", "--max-log-mib", "2",
+    "--dotnet-args", "-p:Example=true", "--max-output-bytes", "4096", "--json");
+Check(posix.Flag("NoBuild") && posix.Get("Project") == "app.csproj" && posix.MaxLogBytes == 2097152 &&
+    posix.MaxOutputBytes == 4096 && posix.Flag("Json") &&
+    posix.Array("DotnetArgs").SequenceEqual(["-p:Example=true"]), "POSIX aliases and native argument boundary");
+Check(Opt("--path", "a.trx", "-Path", "b.trx", "--max-file-mib", "2").Array("Path")
+    .SequenceEqual(["a.trx", "b.trx"]), "POSIX and legacy path arrays combine");
+Check(Opt("--run", "--dotnet-args", "-p:Example=true", "--no-build", "--no-restore", "--results-directory", "owned")
+    .Array("DotnetArgs").SequenceEqual(["-p:Example=true", "--no-build", "--no-restore", "--results-directory", "owned"]),
+    "native overrides remain subject to native argument validation");
+Invalid("invalid_arguments", () => Opt("--version", "--max-output-bytes", "4096", "-MaxOutputBytes", "4096"), "mixed scalar duplicate");
+Invalid("invalid_arguments", () => Opt("--version", "--max--output-bytes", "4096"), "misspelled POSIX alias");
 Check(Opt("-Run", "-Json", "-Compact").Flag("Compact"), "compact run opt-in");
 Check(Opt("-Run").CompactRunOutput && !Opt("-Run", "-Full").CompactRunOutput &&
     !Opt("-Run", "-Json").CompactRunOutput && !Opt("-Run", "-Mode", "Errors").CompactRunOutput,

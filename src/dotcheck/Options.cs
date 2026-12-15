@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 
 namespace Dotcheck;
 
@@ -12,6 +13,9 @@ internal sealed class Options
     readonly Dictionary<string, List<string>> values = new(StringComparer.OrdinalIgnoreCase);
     static readonly HashSet<string> switches = new("Json Compact Full Recurse FailOnSkipped Help Version Install Uninstall Build Run Clean NoRestore NoBuild LastRun CheckReuse".Split(' '), StringComparer.OrdinalIgnoreCase);
     static readonly HashSet<string> names = new("Path Mode Test Top MaxChars StackLines Project Configuration Framework Filter Runner DotnetArgs TimeoutSeconds ResultsDirectory LogPath JournalPath RunId HeartbeatSeconds Reason LockRoot MaxWarningDiagnostics KeepReports MaxLogMiB NotBefore MaxFiles MaxFileMiB MaxOutputBytes".Split(' ').Concat(switches), StringComparer.OrdinalIgnoreCase);
+    static readonly Dictionary<string, string> kebabNames = names
+        .Where(name => !name.Equals(JsonNamingPolicy.KebabCaseLower.ConvertName(name), StringComparison.OrdinalIgnoreCase))
+        .ToDictionary(name => JsonNamingPolicy.KebabCaseLower.ConvertName(name).Replace("-mi-b", "-mib"), StringComparer.OrdinalIgnoreCase);
     public string Get(string key, string fallback = "") => values.TryGetValue(key, out var v) ? v.Last() : fallback;
     public bool Has(string key) => values.ContainsKey(key);
     public bool Flag(string key) => bool.TryParse(Get(key), out var b) && b;
@@ -97,6 +101,10 @@ internal sealed class Options
                 "h" or "?" => "Help",
                 _ => parts[0]
             };
+            if (args[i].StartsWith("--", StringComparison.Ordinal) && kebabNames.TryGetValue(key, out var canonical))
+            {
+                key = canonical;
+            }
             if (!names.Contains(key))
             {
                 throw new CliError("invalid_arguments");
@@ -156,7 +164,24 @@ internal sealed class Options
         }
         return o;
     }
-    static bool IsOption(string s, string key) => s.StartsWith('-') && (key.Equals("Path", StringComparison.OrdinalIgnoreCase) || names.Contains(s.TrimStart('-').Split(':')[0]) || s is "-p" or "-h" or "-?");
+    static bool IsOption(string s, string key)
+    {
+        if (!s.StartsWith('-'))
+        {
+            return false;
+        }
+
+        string name = s.TrimStart('-').Split(':', 2)[0];
+        if (key.Equals("Path", StringComparison.OrdinalIgnoreCase) || names.Contains(name) || s is "-p" or "-h" or "-?")
+        {
+            return true;
+        }
+
+        // Keep native overrides in DotnetArgs so Runner still rejects them.
+        return s.StartsWith("--", StringComparison.Ordinal) &&
+            kebabNames.TryGetValue(name, out var canonical) &&
+            canonical is not ("NoBuild" or "NoRestore" or "ResultsDirectory");
+    }
     public void Validate()
     {
         _ = MaxOutputBytes;
