@@ -39,10 +39,15 @@ jq -e --arg tag "$tag" --arg asset "$asset" \
   <<< "$release" >/dev/null
 commit="$(gh api "repos/$repo/commits/$tag" --jq .sha)"
 [[ "$commit" =~ ^[a-f0-9]{40}$ ]]
-# Fetch public release information using the read-only workflow token, but
-# do not pass it to the downloaded executable.
+# Reuse the read-only CI token for Mise API requests. Keep it in a
+# non-exported shell variable and never pass it to mise exec or dotcheck.
 latest="$(gh api "repos/$repo/releases/latest" --jq .tag_name)"
+unset mise_api_token
+mise_api_token="${MISE_GITHUB_TOKEN:-${GITHUB_TOKEN:-${GH_TOKEN:-}}}"
 unset GH_TOKEN GITHUB_TOKEN MISE_GITHUB_TOKEN
+mise_use() {
+  MISE_GITHUB_TOKEN="$mise_api_token" mise use "$@"
+}
 
 work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
@@ -74,6 +79,8 @@ verify_install() {
     [[ -s "$package/$name" ]]
   done
   (cd "$package" && sha256sum --strict -c SHA256SUMS.txt)
+  # Assert the execution environment does not inherit the API token.
+  mise exec -- sh -c 'test -z "${MISE_GITHUB_TOKEN:-}${GITHUB_TOKEN:-}${GH_TOKEN:-}"'
   identity="$(mise exec -- dotcheck --version -Json)"
   jq -e --arg version "$expected" --arg commit "$expected_commit" \
     '.toolVersion == $version and .runtimeId == "linux-x64" and
@@ -93,15 +100,15 @@ verify_install() {
 }
 
 # Explicit version selection and transition to the release under test.
-mise use -g "$tool@$baseline"
+mise_use -g "$tool@$baseline"
 verify_install "$baseline"
-mise use -g "$tool@$version"
+mise_use -g "$tool@$version"
 verify_install "$version" "$commit"
 
 # Exercise the unversioned/latest installation path when the target is latest.
 # A later publication is not a failure of a run for an older release.
 if [[ "$latest" == "$tag" ]]; then
-  mise use -g "$tool@latest"
+  mise_use -g "$tool@latest"
   verify_install "$version" "$commit"
 fi
 

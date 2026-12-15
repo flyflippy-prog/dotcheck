@@ -37,7 +37,10 @@ With [Mise](https://mise.jdx.dev/getting-started.html) installed, use its
 the published self-contained package without root access (system libraries
 above must already be installed). Use Mise v2026.12.8 or later; the workflow
 tests that version. No dotcheck registry shorthand or GitHub token is required
-for public releases, subject to GitHub API rate limits.
+for public releases, subject to GitHub API rate limits. If GitHub returns an
+API rate-limit error, authenticate Mise using an existing read-only GitHub
+token as described in its [GitHub token guide](https://mise.jdx.dev/dev-tools/github-tokens.html).
+GitHub Actions can use its built-in token with `contents: read`; no PAT is needed.
 
 ```bash
 mise use -g github:flyflippy-prog/dotcheck@latest

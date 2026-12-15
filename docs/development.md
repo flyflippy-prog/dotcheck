@@ -64,8 +64,10 @@ bash tests/mise-install.sh v1.3.2
 ```
 
 The test uses temporary Mise configuration and installation directories; its
-cleanup removes only those directories. The GitHub CLI may need authentication
-for release metadata requests. The installed dotcheck is not given that token.
+cleanup removes only those directories. The GitHub CLI may need authentication for release metadata requests. CI
+reuses its read-only GitHub token for Mise installation requests to avoid
+anonymous API rate limits. The token is not exported to installed dotcheck
+commands; the test checks their execution environment.
 
 ## Focused checks
 
