@@ -28,6 +28,7 @@ try
             ["help"] = new[] {
         $"dotcheck {ToolIdentity.Version} ({ToolIdentity.RuntimeId}); no PowerShell runtime dependency.",
         "dotcheck --version [-Json]; -MaxOutputBytes <UTF-8 bytes> (minimum 1024).",
+        "Long options also use --kebab-case, e.g. --max-output-bytes. Put dotcheck options before --dotnet-args.",
         "-Run uses compact Summary text by default; -Full restores detailed text.",
         "-Run -Json -Compact selects concise JSON summary diagnostics.",
         "dotcheck -Path <file.trx|directory> [-Recurse] [-NotBefore <ISO-date>] [-FailOnSkipped]",

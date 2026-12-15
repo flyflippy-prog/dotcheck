@@ -2,6 +2,15 @@
 
 This changelog records user-facing changes and compatibility notes for dotcheck.
 
+## 1.3.3
+
+### Added
+
+- Accept POSIX-style long option aliases such as `--max-output-bytes` and
+  `--journal-path` alongside existing spellings.
+- Document installation via Mise and verify published Linux packages on Ubuntu
+  24.04 and 26.04.
+
 ## 1.3.2
 
 ### Changed

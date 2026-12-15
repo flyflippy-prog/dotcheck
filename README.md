@@ -152,7 +152,11 @@ and [CI examples](docs/usage.md#use-results-in-ci-and-scripts).
 
 ## Release compatibility
 
-This source tree targets v1.3.2. See the [latest published release](https://github.com/flyflippy-prog/dotcheck/releases/latest) for availability.
+This source tree targets v1.3.3. See the [latest published release](https://github.com/flyflippy-prog/dotcheck/releases/latest) for availability.
+
+From v1.3.3, Bash and other shells can use long aliases such as
+`dotcheck --path results.trx --mode failed --max-output-bytes 4096`.
+Existing PowerShell-style options work in every shell.
 For older installations, use the versioned documentation for [v1.3.0](https://github.com/flyflippy-prog/dotcheck/tree/v1.3.0), [v1.2.0](https://github.com/flyflippy-prog/dotcheck/tree/v1.2.0), [v1.1.0](https://github.com/flyflippy-prog/dotcheck/tree/v1.1.0) or [v1.0.0](https://github.com/flyflippy-prog/dotcheck/tree/v1.0.0).
 Starting in v1.2.0, consumers relying on the previous Run Summary text layout
 should add `-Full`; plain `-Json` still uses the full contract.
@@ -234,7 +238,7 @@ checks; the normal published smoke selects its passing test.
 Create a distributable ZIP in a new directory:
 
 ```powershell
-pwsh -NoProfile -File .\scripts\package.ps1 -OutputDirectory artifacts/dotcheck-1.3.2-win-x64
+pwsh -NoProfile -File .\scripts\package.ps1 -OutputDirectory artifacts/dotcheck-1.3.3-win-x64
 ```
 
 The release workflow tests the packaged executable and creates a draft GitHub
@@ -282,7 +286,9 @@ the README at its [release tag](https://github.com/flyflippy-prog/dotcheck/tags)
 ```markdown
 ### dotcheck
 
-These instructions apply to dotcheck v1.3.2.
+These instructions apply to dotcheck v1.3.3.
+
+- Use either PowerShell-style options or POSIX long aliases such as `--max-output-bytes`. Put dotcheck options before `--dotnet-args`.
 
 - Use `dotcheck -Build -Project <project>` for bounded compiler diagnostics; it does not speed up compilation.
 - Use `dotcheck -Run -Project <tests.csproj> [-Filter <expression>]` for concise test execution; a separate preceding build is normally unnecessary.

@@ -1,6 +1,6 @@
 # dotcheck compatibility contract
 
-This contract describes v1.3.2. For older installations use the [v1.3.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.0/docs/compatibility.md), [v1.2.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.2.0/docs/compatibility.md), [v1.1.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.1.0/docs/compatibility.md)
+This contract describes v1.3.3. For older installations use the [v1.3.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.0/docs/compatibility.md), [v1.2.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.2.0/docs/compatibility.md), [v1.1.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.1.0/docs/compatibility.md)
 or the [v1.0.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.0.0/docs/compatibility.md). New options and fields are not a promise of availability
 in earlier releases.
 
@@ -12,7 +12,8 @@ the tables below describe the .NET implementation. Verification commands are in
 
 ## CLI and output
 
-Arguments use case-insensitive PowerShell-style names. Actions, defaults, ranges,
+Arguments accept case-insensitive PowerShell-style names and POSIX-style long
+aliases. Actions, defaults, ranges,
 JSON field types, reader decisions, native exit codes, and legacy journals are
 preserved except for the deliberate fixes below. JSON uses stdout; heartbeats
 report elapsed time on stderr. Diagnostic selection does not change the result.
@@ -139,7 +140,11 @@ or deleting files. WinGet uses separate package-manager ownership; see
 ## Complete CLI inventory
 
 Names are case-insensitive. PowerShell-style `-Name` is preserved, with `--Name`
-also accepted. Aliases: `p`, `h`, `?`. Native argv does not run PowerShell's
+also accepted. Since v1.3.3, `--kebab-case` is accepted for long options
+(for example, `--max-log-mib`). Put dotcheck options before `--dotnet-args`.
+Within that array, `--no-build`, `--no-restore` and `--results-directory`
+remain native overrides and are rejected. Aliases: `p`, `h`, `?`.
+Native argv does not run PowerShell's
 parameter binder: arrays use separate tokens or repeated Path/DotnetArgs, while
 `a,b` is a literal filename. With no action, the CLI reads Path. Help supports
 an action context. Active Build/Run/Clean/Install/Uninstall/LastRun/RunId actions

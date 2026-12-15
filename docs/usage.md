@@ -1,6 +1,6 @@
 # Using dotcheck
 
-Examples target v1.3.2 unless a version is explicitly pinned. For earlier releases,
+Examples target v1.3.3 unless a version is explicitly pinned. For earlier releases,
 see the [v1.3.0 usage guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.0/docs/usage.md), [v1.2.0 usage guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.2.0/docs/usage.md), [v1.1.0 usage guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.1.0/docs/usage.md)
 or [v1.0.0 usage guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.0.0/docs/usage.md).
 
@@ -12,6 +12,14 @@ Examples use PowerShell and an installed `dotcheck` command. You can also invoke
 the executable by its full path; see [installation](installation.md). Run build
 and test commands from the project checkout so the intended `global.json` and
 SDK selection apply. Replace example project paths and test names with your own.
+
+POSIX-style long aliases work in Bash and other shells:
+
+```bash
+dotcheck --run --project tests/App.Tests/App.Tests.csproj --json --compact --max-output-bytes 4096
+```
+
+Place dotcheck options before `--dotnet-args`.
 
 ## What it adds to a development workflow
 
