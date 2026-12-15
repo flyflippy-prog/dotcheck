@@ -41,6 +41,7 @@ commit="$(gh api "repos/$repo/commits/$tag" --jq .sha)"
 [[ "$commit" =~ ^[a-f0-9]{40}$ ]]
 # Fetch public release information using the read-only workflow token, but
 # do not pass it to the downloaded executable.
+latest="$(gh api "repos/$repo/releases/latest" --jq .tag_name)"
 unset GH_TOKEN GITHUB_TOKEN MISE_GITHUB_TOKEN
 
 work="$(mktemp -d)"
@@ -99,7 +100,6 @@ verify_install "$version" "$commit"
 
 # Exercise the unversioned/latest installation path when the target is latest.
 # A later publication is not a failure of a run for an older release.
-latest="$(gh api "repos/$repo/releases/latest" --jq .tag_name)"
 if [[ "$latest" == "$tag" ]]; then
   mise use -g "$tool@latest"
   verify_install "$version" "$commit"
