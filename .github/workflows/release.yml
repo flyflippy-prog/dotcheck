@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag, such as v1.1.0
+        description: Unpublished stable release tag (select the same tag as workflow ref)
         required: true
         type: string
 
@@ -24,6 +24,7 @@ jobs:
     outputs:
       tag: ${{ steps.version.outputs.tag }}
       version: ${{ steps.version.outputs.version }}
+      commit: ${{ steps.version.outputs.commit }}
     defaults:
       run:
         shell: pwsh
@@ -41,15 +42,168 @@ jobs:
         id: version
         run: |
           $ErrorActionPreference = 'Stop'
-          if ($env:RELEASE_TAG -notmatch '^v(\d+\.\d+\.\d+)$') { throw 'Expected vMAJOR.MINOR.PATCH' }
+          if ($env:RELEASE_TAG -cnotmatch '^v(\d+\.\d+\.\d+)$') { throw 'Expected vMAJOR.MINOR.PATCH' }
           $version = $Matches[1]
           $projectVersion = ([xml](Get-Content src/dotcheck/dotcheck.csproj -Raw)).Project.PropertyGroup.Version
           if ($version -ne $projectVersion) { throw 'Release tag does not match project version' }
           $actual = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $actual -notmatch '^[a-f0-9]{40}
+      - name: Install the pinned SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          global-json-file: global.json
+      - name: Package and verify the release executable
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          ./scripts/verify.ps1 -RequireFileSymlink -PackageOutputDirectory "artifacts/dotcheck-$env:RELEASE_VERSION-win-x64"
+          ./tests/mtp-smoke.ps1 -Tool "artifacts/dotcheck-$env:RELEASE_VERSION-win-x64/dotcheck.exe"
+      - name: Test WinGet portable installation
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: ./tests/winget-install.ps1 -Archive "artifacts/dotcheck-$env:RELEASE_VERSION-win-x64.zip"
+      - name: Upload verified release assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets-windows
+          path: |
+            artifacts/dotcheck-${{ steps.version.outputs.version }}-win-x64.zip
+            artifacts/dotcheck-${{ steps.version.outputs.version }}-win-x64.zip.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  linux:
+    needs: build
+    uses: ./.github/workflows/linux.yml
+    with:
+      tag: ${{ needs.build.outputs.tag }}
+
+  attest:
+    needs: [build, linux]
+    runs-on: windows-2025
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      RELEASE_TAG: ${{ needs.build.outputs.tag }}
+      RELEASE_VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - name: Check out verification scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+      - name: Download verified assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-assets-*
+          merge-multiple: true
+          path: release-assets
+      - name: Validate release asset set and hashes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./scripts/assert-release-target.ps1 -Tag $env:RELEASE_TAG
+          ./scripts/verify-release-assets.ps1 -Directory release-assets -Version $env:RELEASE_VERSION
+      - name: Attest the four verified release assets
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            release-assets/dotcheck-${{ env.RELEASE_VERSION }}-win-x64.zip
+            release-assets/dotcheck-${{ env.RELEASE_VERSION }}-win-x64.zip.sha256
+            release-assets/dotcheck-${{ env.RELEASE_VERSION }}-linux-x64.tar.gz
+            release-assets/dotcheck-${{ env.RELEASE_VERSION }}-linux-x64.tar.gz.sha256
+
+  draft:
+    needs: [build, linux, attest]
+    runs-on: windows-2025
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      attestations: read
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      RELEASE_TAG: ${{ needs.build.outputs.tag }}
+      RELEASE_VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - name: Check out release notes
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+          persist-credentials: false
+      - name: Download verified assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-assets-*
+          merge-multiple: true
+          path: release-assets
+      - name: Verify all four attestations before publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_COMMIT: ${{ needs.build.outputs.commit }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./scripts/assert-release-target.ps1 -Tag $env:RELEASE_TAG
+          ./scripts/verify-release-assets.ps1 -Directory release-assets -Version $env:RELEASE_VERSION
+          foreach ($file in (Get-ChildItem release-assets -File | Sort-Object Name)) {
+              $verified = $false
+              # Allow a brief delay for the attestation API to become consistent.
+              for ($attempt = 1; $attempt -le 3; $attempt++) {
+                  gh attestation verify $file.FullName --repo $env:GITHUB_REPOSITORY --signer-workflow "$env:GITHUB_REPOSITORY/.github/workflows/release.yml" --source-ref "refs/tags/$env:RELEASE_TAG" --source-digest $env:RELEASE_COMMIT --deny-self-hosted-runners --predicate-type 'https://slsa.dev/provenance/v1'
+                  if ($LASTEXITCODE -eq 0) { $verified = $true; break }
+                  if ($attempt -lt 3) { Start-Sleep -Seconds 5 }
+              }
+              if (-not $verified) { throw "Attestation verification failed: $($file.Name)" }
+          }
+          "Verified SLSA build provenance for all four release assets from $env:RELEASE_TAG ($env:RELEASE_COMMIT)." >> $env:GITHUB_STEP_SUMMARY
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $prefix = "dotcheck-$env:RELEASE_VERSION"
+          $expected = @("$prefix-win-x64.zip", "$prefix-win-x64.zip.sha256", "$prefix-linux-x64.tar.gz", "$prefix-linux-x64.tar.gz.sha256")
+          $files = @(Get-ChildItem release-assets -Force)
+          if ($files.Count -ne $expected.Count -or ($files | Where-Object PSIsContainer) -or
+              (Compare-Object $expected $files.Name -CaseSensitive)) { throw 'Unexpected release asset set' }
+          $assets = $files.FullName
+          $existing = gh release view $env:RELEASE_TAG --json isDraft,assets 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            $release = $existing | ConvertFrom-Json
+            if (-not $release.isDraft) { throw 'An existing published release must not be replaced' }
+            if ($release.assets.Count -ne 0) { throw 'Draft already has assets; inspect them before retrying' }
+            $commit = git rev-parse HEAD
+            gh release edit $env:RELEASE_TAG --draft --target $commit --title "dotcheck $env:RELEASE_VERSION" --notes-file .github/release-notes.md
+            if ($LASTEXITCODE -ne 0) { throw 'Draft release update failed' }
+            gh release upload $env:RELEASE_TAG @assets
+          } else {
+            gh release create $env:RELEASE_TAG @assets --verify-tag --draft --title "dotcheck $env:RELEASE_VERSION" --notes-file .github/release-notes.md
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'Draft release preparation failed; inspect existing releases before retrying' }
+) { throw 'Could not resolve source commit' }
           $tagged = git rev-parse "refs/tags/$env:RELEASE_TAG^{commit}"
-          if ($LASTEXITCODE -ne 0 -or $actual -ne $tagged) { throw 'Checkout does not match the release tag' }
+          if ($LASTEXITCODE -ne 0 -or $actual -cne $tagged) { throw 'Checkout does not match the release tag' }
+          # OIDC identifies the triggering workflow ref and SHA, not an arbitrary checkout.
+          if ($env:GITHUB_REF -cne "refs/tags/$env:RELEASE_TAG" -or
+              $env:GITHUB_SHA -cne $actual -or $env:GITHUB_WORKFLOW_SHA -cne $actual) {
+              throw 'Run this workflow from the same release tag (not a branch or a different tag)'
+          }
           "tag=$env:RELEASE_TAG" >> $env:GITHUB_OUTPUT
           "version=$version" >> $env:GITHUB_OUTPUT
+          "commit=$actual" >> $env:GITHUB_OUTPUT
+      - name: Refuse existing published or populated releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/assert-release-target.ps1 -Tag $env:RELEASE_TAG
       - name: Install the pinned SDK
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:

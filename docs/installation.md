@@ -1,5 +1,29 @@
 # Installation
 
+## Verify build provenance
+
+Releases built with the new attestation-enabled release workflow include GitHub
+Artifact Attestations (SLSA build provenance) for both archives and their SHA-256
+files. Older releases, including v1.3.3, do not have these attestations.
+
+Download the archive for your platform and use a current, authenticated
+[GitHub CLI](https://cli.github.com/) to verify it. Substitute the actual
+attested release version for `vX.Y.Z` and the matching file name:
+
+```bash
+gh attestation verify dotcheck-X.Y.Z-linux-x64.tar.gz --repo flyflippy-prog/dotcheck --signer-workflow flyflippy-prog/dotcheck/.github/workflows/release.yml --source-ref refs/tags/vX.Y.Z --deny-self-hosted-runners
+```
+
+On Windows use the same command with `dotcheck-X.Y.Z-win-x64.zip`. You can
+also verify the corresponding `.sha256` file the same way. To require a
+specific source commit, add `--source-digest <commit-sha>`. Do not execute a
+download if the expected attestation fails verification.
+
+Attestations bind file digests to the GitHub Actions build identity; they do not
+replace Authenticode signing, antivirus checks, or trust in the source code.
+The existing archive SHA-256 and internal payload checks remain applicable.
+See the [GitHub CLI verification guide](https://cli.github.com/manual/gh_attestation_verify).
+
 ## Windows x64 via WinGet
 
 Install the community catalog package for the current user:
