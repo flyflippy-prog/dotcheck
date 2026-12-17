@@ -7,6 +7,10 @@ on:
         description: Release tag to verify before packaging
         type: string
         default: ''
+      source_commit:
+        description: Expected source commit from the calling release workflow
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -40,6 +44,7 @@ jobs:
         id: package
         env:
           RELEASE_TAG: ${{ inputs.tag }}
+          RELEASE_COMMIT: ${{ inputs.source_commit }}
         run: |
           $ErrorActionPreference = 'Stop'
           $version = ([xml](Get-Content -LiteralPath 'src/dotcheck/dotcheck.csproj' -Raw)).Project.PropertyGroup.Version
@@ -50,6 +55,7 @@ jobs:
             if ($LASTEXITCODE) { throw 'Could not read checked-out revision' }
             $tagged = git rev-parse "refs/tags/$env:RELEASE_TAG^{commit}"
             if ($LASTEXITCODE -or $actual -cne $tagged) { throw 'Checkout does not match the release tag' }
+            if ($env:RELEASE_COMMIT -and $actual -cne $env:RELEASE_COMMIT) { throw 'Linux checkout does not match the triggering release commit' }
           }
           $prefix = "dotcheck-$version-linux-x64"
           ./scripts/verify-linux.ps1 -PackageOutputDirectory "artifacts/$prefix" -RestrictedDocker -MtpSmoke
