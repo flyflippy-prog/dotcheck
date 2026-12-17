@@ -61,8 +61,34 @@ acceptance on Windows and the extracted package on both Ubuntu versions, and cre
 with both archives and their SHA-256 files.
 It runs filtered MTP with its TRX extension and tests the portable ZIP with
 WinGet on the disposable build runner before uploading release assets.
-An existing empty draft can be populated. Published releases and existing assets
-are preserved. Only the draft job has `contents: write`.
+An existing empty stable draft can be populated. Published releases and existing assets
+are preserved. Only the draft job has `contents: write`. The separate attestation job
+has OIDC and attestation write permissions; build/test jobs keep read-only permissions.
+
+### Build provenance
+
+After all Windows and Linux release checks pass, the release workflow verifies
+the exact four assets and both companion SHA-256 hashes. The pinned official
+`actions/attest` action generates signed SLSA build provenance for both archives
+and their checksum files. Before creating a draft, a separate job downloads the
+assets from the same workflow run and verifies every attestation using GitHub CLI,
+requiring the release workflow, the exact source tag and commit, and a GitHub-hosted
+runner. Verification failures stop draft preparation. No additional release assets,
+PATs, signing keys or secrets are required.
+
+For a manual retry, select the same unpublished tag as the workflow ref and tag
+input, for example (substitute the actual new tag):
+
+```bash
+gh workflow run release.yml --ref vX.Y.Z -f tag=vX.Y.Z
+```
+
+A branch-based dispatch is rejected because OIDC provenance identifies the triggering
+ref, not just the checked-out source. Published releases are not rebuilt or
+retroactively attested. Run the synthetic asset validation tests with
+`pwsh -NoProfile -File ./tests/release-assets.ps1`.
+
+See [installation.md](installation.md#verify-build-provenance) for consumer verification.
 
 Review the draft's notes, source revision, assets, and checksums before publishing.
 Download the published ZIP and verify its hash before preparing WinGet manifests.

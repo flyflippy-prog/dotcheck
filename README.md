@@ -10,6 +10,9 @@ treated as invalid, so automation cannot mistake unconfirmed test execution for 
 
 [Usage](docs/usage.md) · [Installation](docs/installation.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Actions](https://github.com/flyflippy-prog/dotcheck/actions) · [Releases](https://github.com/flyflippy-prog/dotcheck/releases)
 
+Verify the origin of attestation-enabled release downloads using
+[GitHub Artifact Attestations](docs/installation.md#verify-build-provenance).
+
 ## Quick start
 
 ### Windows x64 via WinGet

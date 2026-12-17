@@ -32,3 +32,6 @@ operating systems, ARM64, and actual MTP are not verified targets. Windows x64
 Native AOT passes CI; ZIP distribution currently uses the managed build.
 
 Release checks are recorded in [the publication checklist](docs/releasing.md).
+For releases built with the attestation-enabled workflow, verify signed build
+provenance as described in [the installation guide](docs/installation.md#verify-build-provenance).
+This is not Authenticode signing or a guarantee of absence of vulnerabilities.
