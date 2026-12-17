@@ -23,7 +23,7 @@ internal static partial class FilePaths
             ? Path.Combine(directory, Path.GetFileName(full)) : full;
     }
 
-    static string? Resolve(string path)
+    private static string? Resolve(string path)
     {
         nint resolved = RealPath(path, 0);
         if (resolved == 0)

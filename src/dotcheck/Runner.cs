@@ -7,7 +7,7 @@ namespace Dotcheck;
 
 internal static partial class Runner
 {
-    static string LockRoot(string project)
+    private static string LockRoot(string project)
     {
         var dir = new DirectoryInfo(Directory.Exists(project) ? project : Path.GetDirectoryName(project)!);
         string fallback = dir.FullName;
@@ -22,7 +22,8 @@ internal static partial class Runner
         }
         return fallback;
     }
-    static string SelectRunner(Options o)
+
+    private static string SelectRunner(Options o)
     {
         string runner = o.Get("Runner", "Auto");
         if (!new[] { "Auto", "VSTest", "MTP" }.Contains(runner, StringComparer.OrdinalIgnoreCase))
@@ -383,7 +384,6 @@ internal static partial class Runner
                 if (paths.Length > o.MaxFiles)
                 {
                     reportErrors.Add("too_many_reports");
-                    reportExit = 2;
                     paths = [];
                 }
                 if (paths.Length == 0)
@@ -419,7 +419,7 @@ internal static partial class Runner
         }
 
         var validReports = reports?.Reports.Where(r => !r.Invalid).ToArray() ?? [];
-        bool runFailed = validReports.Any(r => r.RunErrors > 0 || r.BadRun && r.Failed == 0);
+        bool runFailed = validReports.Any(r => r.RunErrors > 0 || r is { BadRun: true, Failed: 0 });
         bool testsFailed = validReports.Any(r => r.Failed > 0 || r.Other > 0);
         bool unexplainedNative = nativeExit != 0 && condition == "" && capture.ErrorCount == 0 && !runFailed && !testsFailed;
         var causes = new List<string>();
@@ -453,8 +453,19 @@ internal static partial class Runner
         };
         if (reportEvidence == null && reportExit == 2)
             reportEvidence = reports?.FirstErrorPath;
-        var p = new Dictionary<string, object?> { ["phase"] = verb == "test" ? "TEST" : "BUILD", ["status"] = nativeExit == 0 && reportExit == 2 ? "invalid" : exit == 0 ? "pass" : "fail", ["exit"] = exit, ["nativeExit"] = nativeExit, ["seconds"] = Math.Round(timer.Elapsed.TotalSeconds, 3), ["outcome"] = outcome, ["runId"] = id, ["processTreeCompleted"] = tree, ["warningDiagnostics"] = capture.WarningCount };
-        p["childExit"] = childExit;
+        var p = new Dictionary<string, object?>
+        {
+            ["phase"] = verb == "test" ? "TEST" : "BUILD",
+            ["status"] = nativeExit == 0 && reportExit == 2 ? "invalid" : exit == 0 ? "pass" : "fail",
+            ["exit"] = exit,
+            ["nativeExit"] = nativeExit,
+            ["seconds"] = Math.Round(timer.Elapsed.TotalSeconds, 3),
+            ["outcome"] = outcome,
+            ["runId"] = id,
+            ["processTreeCompleted"] = tree,
+            ["warningDiagnostics"] = capture.WarningCount,
+            ["childExit"] = childExit
+        };
         if (nativeSeconds != null)
             p["nativeSeconds"] = nativeSeconds.Value;
         if (provenance != null)
@@ -532,9 +543,9 @@ internal static partial class Runner
         {
             items = reports.Items;
             p["omitted"] = reports.Payload.GetValueOrDefault("omitted", 0);
-            if (reports.Payload.ContainsKey("unranked"))
+            if (reports.Payload.TryGetValue("unranked", out var value))
             {
-                p["unranked"] = reports.Payload["unranked"];
+                p["unranked"] = value;
             }
         }
         if (items.Count > 0)

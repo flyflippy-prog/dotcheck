@@ -8,11 +8,11 @@ namespace Dotcheck;
 // If the owner dies before assignment, stdin closes and the worker exits without spawning.
 internal sealed partial class OwnedProcess : IDisposable
 {
-    const uint KillOnJobClose = 0x2000;
-    const int ExtendedLimitInformation = 9;
-    const int BasicAccountingInformation = 1;
-    readonly SafeFileHandle? job;
-    readonly LinuxOwnedProcess? linux;
+    private const uint KillOnJobClose = 0x2000;
+    private const int ExtendedLimitInformation = 9;
+    private const int BasicAccountingInformation = 1;
+    private readonly SafeFileHandle? _job;
+    private readonly LinuxOwnedProcess? _linux;
     public Process Process
     {
         get;
@@ -40,8 +40,8 @@ internal sealed partial class OwnedProcess : IDisposable
     {
         if (OperatingSystem.IsLinux() && RuntimeInformation.ProcessArchitecture == Architecture.X64)
         {
-            linux = new(native, cleanupLease, startupCancellation);
-            Process = linux.Process;
+            _linux = new(native, cleanupLease, startupCancellation);
+            Process = _linux.Process;
             return;
         }
 
@@ -50,16 +50,16 @@ internal sealed partial class OwnedProcess : IDisposable
             throw new CliError("runner_windows_only");
         }
 
-        job = CreateJobObject(IntPtr.Zero, null);
-        if (job.IsInvalid)
+        _job = CreateJobObject(IntPtr.Zero, null);
+        if (_job.IsInvalid)
         {
-            job.Dispose();
+            _job.Dispose();
             throw new CliError("owned_job_creation_failed");
         }
         var info = new ExtendedLimit { Basic = new BasicLimit { Flags = KillOnJobClose } };
-        if (!SetInformationJobObject(job, ExtendedLimitInformation, ref info, (uint)Marshal.SizeOf<ExtendedLimit>()))
+        if (!SetInformationJobObject(_job, ExtendedLimitInformation, ref info, (uint)Marshal.SizeOf<ExtendedLimit>()))
         {
-            job.Dispose();
+            _job.Dispose();
             throw new CliError("owned_job_creation_failed");
         }
         Process = new Process();
@@ -71,7 +71,7 @@ internal sealed partial class OwnedProcess : IDisposable
                 throw new CliError("cannot_run_dotnet");
             }
 
-            if (!AssignProcessToJobObject(job, Process.SafeHandle))
+            if (!AssignProcessToJobObject(_job, Process.SafeHandle))
             {
                 throw new CliError("owned_job_assignment_failed");
             }
@@ -93,7 +93,7 @@ internal sealed partial class OwnedProcess : IDisposable
             }
             catch { }
             Process.Dispose();
-            job.Dispose();
+            _job.Dispose();
             throw;
         }
     }
@@ -118,15 +118,15 @@ internal sealed partial class OwnedProcess : IDisposable
         return psi;
     }
 
-    public bool WaitForExit(int milliseconds) => linux?.WaitForExit(milliseconds) ?? Process.WaitForExit(milliseconds);
-    public Task WaitForExitAsync(CancellationToken token) => linux?.WaitForExitAsync(token) ?? Process.WaitForExitAsync(token);
-    public int ExitCode => linux?.ExitCode ?? Process.ExitCode;
+    public bool WaitForExit(int milliseconds) => _linux?.WaitForExit(milliseconds) ?? Process.WaitForExit(milliseconds);
+    public Task WaitForExitAsync(CancellationToken token) => _linux?.WaitForExitAsync(token) ?? Process.WaitForExitAsync(token);
+    public int ExitCode => _linux?.ExitCode ?? Process.ExitCode;
 
     public bool StopAndWait()
     {
-        if (linux != null)
-            return linux.StopAndWait();
-        if (!TerminateJobObject(job!, 1))
+        if (_linux != null)
+            return _linux.StopAndWait();
+        if (!TerminateJobObject(_job!, 1))
         {
             return false;
         }
@@ -134,7 +134,7 @@ internal sealed partial class OwnedProcess : IDisposable
         var timer = Stopwatch.StartNew();
         do
         {
-            if (!QueryInformationJobObject(job!, BasicAccountingInformation, out Accounting data, (uint)Marshal.SizeOf<Accounting>(), IntPtr.Zero))
+            if (!QueryInformationJobObject(_job!, BasicAccountingInformation, out Accounting data, (uint)Marshal.SizeOf<Accounting>(), IntPtr.Zero))
             {
                 return false;
             }
@@ -150,8 +150,8 @@ internal sealed partial class OwnedProcess : IDisposable
     }
     public void Dispose()
     {
-        linux?.Dispose();
-        job?.Dispose();
+        _linux?.Dispose();
+        _job?.Dispose();
         Process.Dispose();
     }
     public static int Worker(string[] args)
@@ -179,22 +179,22 @@ internal sealed partial class OwnedProcess : IDisposable
         catch { return 2; }
     }
     [StructLayout(LayoutKind.Sequential)]
-    struct BasicLimit
+    private struct BasicLimit
     {
         public long ProcessTime, JobTime; public uint Flags; public nuint MinimumWorkingSet, MaximumWorkingSet; public uint ActiveLimit; public nuint Affinity; public uint Priority, Scheduling;
     }
     [StructLayout(LayoutKind.Sequential)]
-    struct IoCounters
+    private struct IoCounters
     {
         public ulong ReadOps, WriteOps, OtherOps, ReadBytes, WriteBytes, OtherBytes;
     }
     [StructLayout(LayoutKind.Sequential)]
-    struct ExtendedLimit
+    private struct ExtendedLimit
     {
         public BasicLimit Basic; public IoCounters Io; public nuint ProcessMemory, JobMemory, PeakProcessMemory, PeakJobMemory;
     }
     [StructLayout(LayoutKind.Sequential)]
-    struct Accounting
+    private struct Accounting
     {
         public long UserTime, KernelTime, PeriodUser, PeriodKernel; public uint PageFaults, TotalProcesses, ActiveProcesses, TerminatedProcesses;
     }

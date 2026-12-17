@@ -8,9 +8,9 @@ namespace Dotcheck;
 
 internal static partial class RunProvenance
 {
-    const int ProbeCharacters = 16384;
+    private const int ProbeCharacters = 16384;
 
-    static string? ProjectHash(string project)
+    private static string? ProjectHash(string project)
     {
         try
         {
@@ -21,7 +21,7 @@ internal static partial class RunProvenance
         catch (UnauthorizedAccessException) { return null; }
     }
 
-    static (string? Head, bool? Dirty) GitSnapshot(string directory, string? cleanupLease, CancellationToken cancellation)
+    private static (string? Head, bool? Dirty) GitSnapshot(string directory, string? cleanupLease, CancellationToken cancellation)
     {
         try
         {
@@ -49,7 +49,7 @@ internal static partial class RunProvenance
         catch { return (null, null); }
     }
 
-    static async Task<string?> ReadBounded(StreamReader reader, CancellationToken token)
+    private static async Task<string?> ReadBounded(StreamReader reader, CancellationToken token)
     {
         var buffer = new char[2048];
         var text = new StringBuilder();
@@ -65,7 +65,7 @@ internal static partial class RunProvenance
         return text.ToString();
     }
 
-    static string? Probe(ProcessStartInfo source, string? cleanupLease, CancellationToken cancellation, params string[] arguments)
+    private static string? Probe(ProcessStartInfo source, string? cleanupLease, CancellationToken cancellation, params string[] arguments)
     {
         try
         {

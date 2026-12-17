@@ -6,7 +6,7 @@ namespace Dotcheck;
 
 internal static partial class Output
 {
-    const int MaxDiagnosticCharacters = 32768;
+    private const int MaxDiagnosticCharacters = 32768;
 
     public static string Safe(string? value, int limit = 350)
     {
@@ -22,7 +22,7 @@ internal static partial class Output
         return s.Length > limit ? s[..(limit - 3)] + "..." : s;
     }
 
-    static string Redact(string s)
+    private static string Redact(string s)
     {
         s = Authorization().Replace(s, "$1 [redacted]");
         s = Jwt().Replace(s, "[redacted]");
@@ -140,8 +140,8 @@ internal static partial class Output
                 if (!keys.Any(p.ContainsKey))
                     return true;
                 foreach (string key in keys)
-                    if (p.ContainsKey(key))
-                        compact[key] = replacement ?? p[key];
+                    if (p.TryGetValue(key, out var value))
+                        compact[key] = replacement ?? value;
                 string candidate = Render(compact);
                 if (Encoding.UTF8.GetByteCount(candidate) <= limit)
                 {
@@ -257,7 +257,7 @@ internal static partial class Output
         if (outcome == "passed")
         {
             Copy("total", "passed", "failed", "skipped", "other");
-            if (full.GetValueOrDefault("warningDiagnostics") is int warnings && warnings > 0)
+            if (full.GetValueOrDefault("warningDiagnostics") is > 0)
                 Copy("warningDiagnostics");
         }
         var compilerItem = (full.GetValueOrDefault("items") as List<Dictionary<string, object?>>)?.FirstOrDefault();
@@ -290,7 +290,7 @@ internal static partial class Output
         return result;
     }
 
-    static long CountRecords(Dictionary<string, object?> p)
+    private static long CountRecords(Dictionary<string, object?> p)
     {
         long Count(string key) => p.GetValueOrDefault(key) switch
         {
@@ -305,7 +305,7 @@ internal static partial class Output
             (p.GetValueOrDefault("inspection") is Dictionary<string, object?> inspection ? CountRecords(inspection) : 0);
     }
 
-    static void Text(Dictionary<string, object?> p, Options o, Action<string> write)
+    private static void Text(Dictionary<string, object?> p, Options o, Action<string> write)
     {
         if (p.ContainsKey("outputTruncated"))
         {
@@ -332,9 +332,9 @@ internal static partial class Output
 
             return;
         }
-        if (p.ContainsKey("error"))
+        if (p.TryGetValue("error", out var value))
         {
-            write($"INVALID {p["error"]}");
+            write($"INVALID {value}");
             if (p.TryGetValue("diagnostic", out var d))
             {
                 write(Json(d!));
@@ -343,20 +343,20 @@ internal static partial class Output
             return;
         }
         string status = p.GetValueOrDefault("status")?.ToString()?.ToUpperInvariant() ?? "";
-        if (p.ContainsKey("deleted"))
+        if (p.TryGetValue("deleted", out var value1))
         {
-            write($"CLEAN deleted={p["deleted"]} skipped={p["skipped"]}");
+            write($"CLEAN deleted={value1} skipped={p["skipped"]}");
             return;
         }
         if (p.ContainsKey("reportVerification"))
         {
             write($"RUN {status} id={p["runId"]} outcome={p["outcome"]} " + Fields(p, "reportVerification", "reportIdentityVerification", "exit", "condition"));
         }
-        else if (p.ContainsKey("phase"))
+        else if (p.TryGetValue("phase", out var value2))
         {
             string native = Equals(p.GetValueOrDefault("nativeExit"), p.GetValueOrDefault("exit")) ? "" : $" nativeExit={p["nativeExit"]}";
             string id = p.GetValueOrDefault("journalRecorded") is true ? $" runId={p["runId"]}" : "";
-            write($"{p["phase"]} {status} outcome={p["outcome"]} treeCompleted={p["processTreeCompleted"]} " + Fields(p, "total", "passed", "failed", "skipped", "warningDiagnostics", "maxWarningDiagnostics", "seconds", "exit", "condition") + native + id);
+            write($"{value2} {status} outcome={p["outcome"]} treeCompleted={p["processTreeCompleted"]} " + Fields(p, "total", "passed", "failed", "skipped", "warningDiagnostics", "maxWarningDiagnostics", "seconds", "exit", "condition") + native + id);
         }
         else if (o.Mode.Equals("Summary", StringComparison.OrdinalIgnoreCase))
         {
@@ -402,8 +402,10 @@ internal static partial class Output
             write("No matching compiler diagnostics retained; this does not establish zero warnings/errors.");
         }
     }
-    static string Fields(Dictionary<string, object?> p, params string[] keys) => string.Join(' ', keys.Where(p.ContainsKey).Select(k => $"{k}={p[k]}"));
-    static void Rows(Dictionary<string, object?> p, string key, Action<string> write)
+
+    private static string Fields(Dictionary<string, object?> p, params string[] keys) => string.Join(' ', keys.Where(p.ContainsKey).Select(k => $"{k}={p[k]}"));
+
+    private static void Rows(Dictionary<string, object?> p, string key, Action<string> write)
     {
         if (p.GetValueOrDefault(key) is IEnumerable<Dictionary<string, object?>> rows)
         {

@@ -10,14 +10,26 @@ internal sealed class CliError(string code, object? diagnostic = null) : Excepti
 
 internal sealed class Options
 {
-    readonly Dictionary<string, List<string>> values = new(StringComparer.OrdinalIgnoreCase);
-    static readonly HashSet<string> switches = new("Json Compact Full Recurse FailOnSkipped Help Version Install Uninstall Build Run Clean NoRestore NoBuild LastRun CheckReuse".Split(' '), StringComparer.OrdinalIgnoreCase);
-    static readonly HashSet<string> names = new("Path Mode Test Top MaxChars StackLines Project Configuration Framework Filter Runner DotnetArgs TimeoutSeconds ResultsDirectory LogPath JournalPath RunId HeartbeatSeconds Reason LockRoot MaxWarningDiagnostics KeepReports MaxLogMiB NotBefore MaxFiles MaxFileMiB MaxOutputBytes".Split(' ').Concat(switches), StringComparer.OrdinalIgnoreCase);
-    static readonly Dictionary<string, string> kebabNames = names
+    private readonly Dictionary<string, List<string>> _values = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> Switches =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
+        .. "Json Compact Full Recurse FailOnSkipped Help Version Install Uninstall Build Run Clean NoRestore NoBuild LastRun CheckReuse"
+            .Split(' ')
+    ];
+    private static readonly HashSet<string> Names =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
+        ..
+        "Path Mode Test Top MaxChars StackLines Project Configuration Framework Filter Runner DotnetArgs TimeoutSeconds ResultsDirectory LogPath JournalPath RunId HeartbeatSeconds Reason LockRoot MaxWarningDiagnostics KeepReports MaxLogMiB NotBefore MaxFiles MaxFileMiB MaxOutputBytes"
+            .Split(' ').Concat(Switches)
+    ];
+
+    private static readonly Dictionary<string, string> KebabNames = Names
         .Where(name => !name.Equals(JsonNamingPolicy.KebabCaseLower.ConvertName(name), StringComparison.OrdinalIgnoreCase))
         .ToDictionary(name => JsonNamingPolicy.KebabCaseLower.ConvertName(name).Replace("-mi-b", "-mib"), StringComparer.OrdinalIgnoreCase);
-    public string Get(string key, string fallback = "") => values.TryGetValue(key, out var v) ? v.Last() : fallback;
-    public bool Has(string key) => values.ContainsKey(key);
+    public string Get(string key, string fallback = "") => _values.TryGetValue(key, out var v) ? v.Last() : fallback;
+    private bool Has(string key) => _values.ContainsKey(key);
     public bool Flag(string key) => bool.TryParse(Get(key), out var b) && b;
     public static bool WantsJson(string[] args)
     {
@@ -32,7 +44,7 @@ internal sealed class Options
         }
         return json;
     }
-    public string[] Array(string key) => values.TryGetValue(key, out var v) ? v.ToArray() : [];
+    public string[] Array(string key) => _values.TryGetValue(key, out var v) ? v.ToArray() : [];
     public int Number(string key, int fallback, int min, int max)
     {
         if (!int.TryParse(Get(key, fallback.ToString(CultureInfo.InvariantCulture)), NumberStyles.Integer, CultureInfo.InvariantCulture, out int n))
@@ -62,24 +74,24 @@ internal sealed class Options
     public Options Copy(string? mode = null, string[]? paths = null, DateTimeOffset? notBefore = null)
     {
         var o = new Options();
-        foreach (var kv in values)
+        foreach (var kv in _values)
         {
-            o.values[kv.Key] = new(kv.Value);
+            o._values[kv.Key] = new(kv.Value);
         }
 
         if (mode != null)
         {
-            o.values["Mode"] = [mode];
+            o._values["Mode"] = [mode];
         }
 
         if (paths != null)
         {
-            o.values["Path"] = new(paths);
+            o._values["Path"] = new(paths);
         }
 
         if (notBefore != null)
         {
-            o.values["NotBefore"] = [notBefore.Value.ToString("o")];
+            o._values["NotBefore"] = [notBefore.Value.ToString("o")];
         }
 
         return o;
@@ -101,16 +113,16 @@ internal sealed class Options
                 "h" or "?" => "Help",
                 _ => parts[0]
             };
-            if (args[i].StartsWith("--", StringComparison.Ordinal) && kebabNames.TryGetValue(key, out var canonical))
+            if (args[i].StartsWith("--", StringComparison.Ordinal) && KebabNames.TryGetValue(key, out var canonical))
             {
                 key = canonical;
             }
-            if (!names.Contains(key))
+            if (!Names.Contains(key))
             {
                 throw new CliError("invalid_arguments");
             }
 
-            if (switches.Contains(key))
+            if (Switches.Contains(key))
             {
                 var s = parts.Length == 1 ? "true" : parts[1].TrimStart('$');
                 if (!bool.TryParse(s, out _))
@@ -118,7 +130,7 @@ internal sealed class Options
                     throw new CliError("invalid_arguments");
                 }
 
-                o.values[key] = [s];
+                o._values[key] = [s];
                 continue;
             }
             var list = new List<string>();
@@ -143,13 +155,13 @@ internal sealed class Options
                     list.Add(args[++i]);
                 }
 
-                if (o.values.TryGetValue(key, out var prior))
+                if (o._values.TryGetValue(key, out var prior))
                 {
                     prior.AddRange(list);
                 }
                 else
                 {
-                    o.values[key] = list;
+                    o._values[key] = list;
                 }
             }
             else
@@ -159,12 +171,13 @@ internal sealed class Options
                     throw new CliError("invalid_arguments");
                 }
 
-                o.values[key] = list;
+                o._values[key] = list;
             }
         }
         return o;
     }
-    static bool IsOption(string s, string key)
+
+    private static bool IsOption(string s, string key)
     {
         if (!s.StartsWith('-'))
         {
@@ -172,14 +185,14 @@ internal sealed class Options
         }
 
         string name = s.TrimStart('-').Split(':', 2)[0];
-        if (key.Equals("Path", StringComparison.OrdinalIgnoreCase) || names.Contains(name) || s is "-p" or "-h" or "-?")
+        if (key.Equals("Path", StringComparison.OrdinalIgnoreCase) || Names.Contains(name) || s is "-p" or "-h" or "-?")
         {
             return true;
         }
 
         // Keep native overrides in DotnetArgs so Runner still rejects them.
         return s.StartsWith("--", StringComparison.Ordinal) &&
-            kebabNames.TryGetValue(name, out var canonical) &&
+            KebabNames.TryGetValue(name, out var canonical) &&
             canonical is not ("NoBuild" or "NoRestore" or "ResultsDirectory");
     }
     public void Validate()
@@ -187,7 +200,7 @@ internal sealed class Options
         _ = MaxOutputBytes;
         if (Flag("Version"))
         {
-            if (values.Keys.Any(k => !new[] { "Version", "Json", "MaxOutputBytes" }.Contains(k, StringComparer.OrdinalIgnoreCase)))
+            if (_values.Keys.Any(k => !new[] { "Version", "Json", "MaxOutputBytes" }.Contains(k, StringComparer.OrdinalIgnoreCase)))
             {
                 throw new CliError("invalid_arguments");
             }

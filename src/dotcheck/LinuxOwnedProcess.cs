@@ -9,23 +9,25 @@ namespace Dotcheck;
 
 internal sealed partial class LinuxOwnedProcess : IDisposable
 {
-    const string Libc = "libc";
-    const int ChildSubreaper = 36, NoChildren = 10, Interrupted = 4, NoSuchProcess = 3, KillSignal = 9;
-    const int SocketLevel = 1, PeerCredentials = 17;
-    const int CurrentDirectory = -100, ExecutePermission = 1, EffectiveIds = 0x200;
-    enum Startup : byte
+    private const string Libc = "libc";
+    private const int ChildSubreaper = 36, NoChildren = 10, Interrupted = 4, NoSuchProcess = 3, KillSignal = 9;
+    private const int SocketLevel = 1, PeerCredentials = 17;
+    private const int CurrentDirectory = -100, ExecutePermission = 1, EffectiveIds = 0x200;
+
+    private enum Startup : byte
     {
         Ready = 1, Session, Subreaper, Wait, PidFdOpen, PidFdSignal
     }
-    readonly Socket socket;
-    readonly NetworkStream control;
-    readonly Task<int> nativeExit;
-    readonly Task<bool> cleaned;
+
+    private readonly Socket _socket;
+    private readonly NetworkStream _control;
+    private readonly Task<int> _nativeExit;
+    private readonly Task<bool> _cleaned;
     public Process Process
     {
         get;
     }
-    public int ExitCode => nativeExit.GetAwaiter().GetResult();
+    public int ExitCode => _nativeExit.GetAwaiter().GetResult();
 
     public LinuxOwnedProcess(ProcessStartInfo native, string? cleanupLease, CancellationToken startupCancellation)
     {
@@ -49,10 +51,10 @@ internal sealed partial class LinuxOwnedProcess : IDisposable
             accepted = listener.AcceptAsync(deadline.Token).AsTask().GetAwaiter().GetResult();
             if (PeerPid(accepted) != Process.Id)
                 throw new CliError("owned_worker_start_failed");
-            socket = accepted;
-            control = new NetworkStream(socket);
+            _socket = accepted;
+            _control = new NetworkStream(_socket);
             byte[] ready = new byte[1];
-            control.ReadExactlyAsync(ready, deadline.Token).AsTask().GetAwaiter().GetResult();
+            _control.ReadExactlyAsync(ready, deadline.Token).AsTask().GetAwaiter().GetResult();
             if ((Startup)ready[0] != Startup.Ready)
                 throw new CliError((Startup)ready[0] switch
                 {
@@ -64,9 +66,9 @@ internal sealed partial class LinuxOwnedProcess : IDisposable
                     _ => "owned_worker_start_failed"
                 });
             deadline.Token.ThrowIfCancellationRequested();
-            control.WriteByte(1);
-            nativeExit = ReadExit();
-            cleaned = ReadCleanup();
+            _control.WriteByte(1);
+            _nativeExit = ReadExit();
+            _cleaned = ReadCleanup();
         }
         catch (Exception e)
         {
@@ -80,53 +82,53 @@ internal sealed partial class LinuxOwnedProcess : IDisposable
         }
     }
 
-    async Task<int> ReadExit()
+    private async Task<int> ReadExit()
     {
         byte[] frame = new byte[4];
         try
         {
-            await control.ReadExactlyAsync(frame).ConfigureAwait(false);
+            await _control.ReadExactlyAsync(frame).ConfigureAwait(false);
             return BinaryPrimitives.ReadInt32LittleEndian(frame);
         }
         catch (IOException) { return 2; }
     }
 
-    async Task<bool> ReadCleanup()
+    private async Task<bool> ReadCleanup()
     {
-        await nativeExit.ConfigureAwait(false);
+        await _nativeExit.ConfigureAwait(false);
         byte[] frame = new byte[1];
         try
         {
-            await control.ReadExactlyAsync(frame).ConfigureAwait(false);
+            await _control.ReadExactlyAsync(frame).ConfigureAwait(false);
             return frame[0] == 1;
         }
         catch (IOException) { return false; }
     }
 
-    public bool WaitForExit(int milliseconds) => nativeExit.Wait(milliseconds);
-    public Task WaitForExitAsync(CancellationToken token) => nativeExit.WaitAsync(token);
+    public bool WaitForExit(int milliseconds) => _nativeExit.Wait(milliseconds);
+    public Task WaitForExitAsync(CancellationToken token) => _nativeExit.WaitAsync(token);
 
     public bool StopAndWait()
     {
         var timer = Stopwatch.StartNew();
         try
         {
-            socket.Shutdown(SocketShutdown.Send);
+            _socket.Shutdown(SocketShutdown.Send);
         }
         catch (SocketException) { }
-        return cleaned.Wait(5000) && cleaned.Result &&
+        return _cleaned.Wait(5000) && _cleaned.Result &&
             Process.WaitForExit(Math.Max(0, 5000 - (int)timer.ElapsedMilliseconds));
     }
 
     public void Dispose()
     {
-        socket.Dispose();
-        control.Dispose();
+        _socket.Dispose();
+        _control.Dispose();
     }
 
     internal static bool CanExecute(string path) => AccessAt(CurrentDirectory, path, ExecutePermission, EffectiveIds) == 0;
 
-    static int PeerPid(Socket socket)
+    private static int PeerPid(Socket socket)
     {
         uint length = 12;
         return GetSocketOption((int)socket.Handle, SocketLevel, PeerCredentials, out var credentials, ref length) == 0
@@ -161,7 +163,7 @@ internal sealed partial class LinuxOwnedProcess : IDisposable
         catch { return 2; }
     }
 
-    static Startup CheckStartup()
+    private static Startup CheckStartup()
     {
         if (CreateSession() < 0)
             return Startup.Session;
@@ -175,7 +177,7 @@ internal sealed partial class LinuxOwnedProcess : IDisposable
         return PidFdSignal(probe, 0, 0, 0) == 0 ? Startup.Ready : Startup.PidFdSignal;
     }
 
-    static bool CanWaitForChildren()
+    private static bool CanWaitForChildren()
     {
         // The worker has no children before the handshake. Bound retries in case a policy always returns EINTR.
         for (int attempt = 0; attempt < 16; attempt++)
@@ -189,11 +191,10 @@ internal sealed partial class LinuxOwnedProcess : IDisposable
         return false;
     }
 
-    static int RunNative(string[] args, Socket socket, NetworkStream control)
+    private static int RunNative(string[] args, Socket socket, NetworkStream control)
     {
         int pid = -1;
         int? exit = null;
-        bool complete = false;
         Span<byte> frame = stackalloc byte[4];
         try
         {
@@ -211,7 +212,7 @@ internal sealed partial class LinuxOwnedProcess : IDisposable
         {
             BinaryPrimitives.WriteInt32LittleEndian(frame, exit ?? 2);
             TryWrite(control, frame);
-            complete = pid < 0 || Clean(pid, ref exit, 4000);
+            var complete = pid < 0 || Clean(pid, ref exit, 4000);
             TryWrite(control, complete ? [(byte)1] : [(byte)0]);
             // Hold the lease after a foreground timeout while any descendant can still write outputs.
             while (!complete)
@@ -220,7 +221,7 @@ internal sealed partial class LinuxOwnedProcess : IDisposable
         return exit ?? 2;
     }
 
-    static void TryWrite(NetworkStream control, ReadOnlySpan<byte> bytes)
+    private static void TryWrite(NetworkStream control, ReadOnlySpan<byte> bytes)
     {
         try
         {
@@ -231,7 +232,7 @@ internal sealed partial class LinuxOwnedProcess : IDisposable
 
     // This worker never uses Process to launch a child. It is the only waiter
     // for native and adopted children, including children that become zombies.
-    static bool Reap(int nativePid, ref int? exit)
+    private static bool Reap(int nativePid, ref int? exit)
     {
         while (true)
         {
@@ -253,7 +254,7 @@ internal sealed partial class LinuxOwnedProcess : IDisposable
         }
     }
 
-    static bool Clean(int nativePid, ref int? exit, int milliseconds)
+    private static bool Clean(int nativePid, ref int? exit, int milliseconds)
     {
         var timer = Stopwatch.StartNew();
         do
@@ -291,7 +292,7 @@ internal sealed partial class LinuxOwnedProcess : IDisposable
         return false;
     }
 
-    static int Spawn(string[] args)
+    private static int Spawn(string[] args)
     {
         string[] environment = Environment.GetEnvironmentVariables().Cast<DictionaryEntry>()
             .Select(pair => $"{pair.Key}={pair.Value}").ToArray();
@@ -299,7 +300,7 @@ internal sealed partial class LinuxOwnedProcess : IDisposable
             PosixSpawn(out int pid, args[0], 0, 0, argv, envp) == 0 ? pid : -1));
     }
 
-    static int WithUtf8Vector(string[] values, Func<nint, int> invoke)
+    private static int WithUtf8Vector(string[] values, Func<nint, int> invoke)
     {
         var entries = new nint[values.Length + 1];
         nint vector = Marshal.AllocHGlobal(entries.Length * IntPtr.Size);
@@ -319,7 +320,7 @@ internal sealed partial class LinuxOwnedProcess : IDisposable
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    struct Credentials
+    private struct Credentials
     {
         public int Pid; public uint Uid, Gid;
     }

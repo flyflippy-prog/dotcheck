@@ -6,7 +6,7 @@ namespace Dotcheck;
 
 internal static class ToolIdentity
 {
-    static readonly string InformationalVersion = typeof(ToolIdentity).Assembly
+    private static readonly string InformationalVersion = typeof(ToolIdentity).Assembly
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
     public static string Version => InformationalVersion.Split('+', 2)[0];
     public static string BuildId => InformationalVersion.Contains('+') ? InformationalVersion.Split('+', 2)[1] : "";
