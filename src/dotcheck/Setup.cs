@@ -17,7 +17,7 @@ internal sealed class RegistrationEnvironment : IRegistrationEnvironment
         try
         {
             var v = FileVersionInfo.GetVersionInfo(file);
-            return Path.GetFileName(file).Equals("dotcheck.exe", StringComparison.OrdinalIgnoreCase) && v.ProductName == "dotcheck" && v.FileDescription == "Bounded native .NET build/test and TRX inspection CLI";
+            return Path.GetFileName(file).Equals("dotcheck.exe", StringComparison.OrdinalIgnoreCase) && v is { ProductName: "dotcheck", FileDescription: "Bounded native .NET build/test and TRX inspection CLI" };
         }
         catch { return false; }
     }
@@ -72,7 +72,8 @@ internal static class Setup
             ["skipped"] = skipped
         }, skipped > 0 ? 1 : 0);
     }
-    static string Normalize(string? s)
+
+    private static string Normalize(string? s)
     {
         try
         {

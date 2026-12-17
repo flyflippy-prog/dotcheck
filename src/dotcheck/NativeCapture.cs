@@ -7,25 +7,25 @@ namespace Dotcheck;
 
 internal sealed partial class NativeCapture(Options o, StreamWriter? log)
 {
-    internal const int MaxDistinctDiagnostics = 65536;
-    readonly long maxBytes = o.MaxLogBytes;
-    readonly int top = o.Top, maxChars = o.MaxChars, maxFiles = o.MaxFiles;
-    readonly object sync = new();
-    readonly HashSet<DiagnosticKey> seen = [];
+    private const int MaxDistinctDiagnostics = 65536;
+    private readonly long _maxBytes = o.MaxLogBytes;
+    private readonly int _top = o.Top, _maxChars = o.MaxChars, _maxFiles = o.MaxFiles;
+    private readonly Lock _sync = new Lock();
+    private readonly HashSet<DiagnosticKey> _seen = [];
     public readonly List<Dictionary<string, object?>> Errors = [], Warnings = [];
     public readonly Queue<string> Tail = new();
     public readonly HashSet<string> Reports = new(FilePaths.Comparer);
     public int ErrorCount, WarningCount;
-    long bytes;
+    private long _bytes;
     public volatile bool Limit;
     public volatile bool Failed;
     public string LimitCondition { get; private set; } = "log_limit";
 
     // Full SHA-256 keys avoid retaining secret-bearing raw diagnostic strings.
     // Fixed-width values and a hard cardinality limit bound deduplication memory.
-    readonly record struct DiagnosticKey(ulong A, ulong B, ulong C, ulong D);
+    private readonly record struct DiagnosticKey(ulong A, ulong B, ulong C, ulong D);
 
-    void SetLimit(string condition)
+    private void SetLimit(string condition)
     {
         if (Limit)
         {
@@ -45,12 +45,12 @@ internal sealed partial class NativeCapture(Options o, StreamWriter? log)
             int n;
             while ((n = await reader.ReadAsync(buffer.AsMemory(), token)) > 0)
             {
-                lock (sync)
+                lock (_sync)
                 {
                     token.ThrowIfCancellationRequested();
                     // UTF8 worst case per UTF16 code unit bounds both captured streams even for split surrogates.
-                    bytes += Encoding.UTF8.GetByteCount(buffer, 0, n);
-                    if (bytes > maxBytes)
+                    _bytes += Encoding.UTF8.GetByteCount(buffer, 0, n);
+                    if (_bytes > _maxBytes)
                     {
                         SetLimit("log_limit");
                         return;
@@ -80,7 +80,7 @@ internal sealed partial class NativeCapture(Options o, StreamWriter? log)
                     }
                 }
             }
-            lock (sync)
+            lock (_sync)
             {
                 token.ThrowIfCancellationRequested();
                 if (line.Length > 0)
@@ -93,7 +93,8 @@ internal sealed partial class NativeCapture(Options o, StreamWriter? log)
         catch (ObjectDisposedException) { }
         catch { Failed = true; }
     });
-    void Line(string line, bool clipped)
+
+    private void Line(string line, bool clipped)
     {
         if (string.IsNullOrWhiteSpace(line))
         {
@@ -103,7 +104,7 @@ internal sealed partial class NativeCapture(Options o, StreamWriter? log)
         if (!clipped && line.TrimStart().StartsWith("Results File:", StringComparison.Ordinal) && line.TrimEnd().EndsWith(".trx", StringComparison.OrdinalIgnoreCase))
         {
             string path = line[(line.IndexOf(':') + 1)..].Trim();
-            if (!Reports.Contains(path) && Reports.Count >= maxFiles)
+            if (!Reports.Contains(path) && Reports.Count >= _maxFiles)
             {
                 SetLimit("log_limit");
                 return;
@@ -114,15 +115,15 @@ internal sealed partial class NativeCapture(Options o, StreamWriter? log)
         if (clipped)
         {
             Tail.Enqueue("[native line omitted: exceeds 8192 characters]");
-            if (Tail.Count > top)
+            if (Tail.Count > _top)
             {
                 Tail.Dequeue();
             }
 
             return;
         }
-        Tail.Enqueue(Output.Safe(line, maxChars));
-        if (Tail.Count > top)
+        Tail.Enqueue(Output.Safe(line, _maxChars));
+        if (Tail.Count > _top)
         {
             Tail.Dequeue();
         }
@@ -136,17 +137,17 @@ internal sealed partial class NativeCapture(Options o, StreamWriter? log)
         Span<byte> hash = stackalloc byte[32];
         SHA256.HashData(Encoding.UTF8.GetBytes(line), hash);
         var key = MemoryMarshal.Read<DiagnosticKey>(hash);
-        if (seen.Contains(key))
+        if (_seen.Contains(key))
         {
             return;
         }
 
-        if (seen.Count >= MaxDistinctDiagnostics)
+        if (_seen.Count >= MaxDistinctDiagnostics)
         {
             SetLimit("diagnostic_limit");
             return;
         }
-        seen.Add(key);
+        _seen.Add(key);
         bool error = match.Groups["level"].Value.Equals("error", StringComparison.OrdinalIgnoreCase);
         if (error)
         {
@@ -158,14 +159,14 @@ internal sealed partial class NativeCapture(Options o, StreamWriter? log)
         }
 
         var rows = error ? Errors : Warnings;
-        if (rows.Count < top)
+        if (rows.Count < _top)
         {
             rows.Add(new()
             {
                 ["level"] = error ? "error" : "warning",
-                ["code"] = Output.Safe(match.Groups["code"].Value, maxChars),
-                ["location"] = Output.Safe(match.Groups["where"].Value, maxChars),
-                ["message"] = Output.Safe(match.Groups["message"].Value, maxChars)
+                ["code"] = Output.Safe(match.Groups["code"].Value, _maxChars),
+                ["location"] = Output.Safe(match.Groups["where"].Value, _maxChars),
+                ["message"] = Output.Safe(match.Groups["message"].Value, _maxChars)
             });
         }
     }

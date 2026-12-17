@@ -9,9 +9,9 @@ namespace Dotcheck;
 
 internal sealed partial class NamedLock : IDisposable
 {
-    readonly Mutex? mutex;
-    readonly Socket? lease;
-    bool taken;
+    private readonly Mutex? _mutex;
+    private readonly Socket? _lease;
+    private bool _taken;
     public static string Key(string path)
     {
         string full = Path.TrimEndingDirectorySeparator(FilePaths.LockPath(path));
@@ -21,40 +21,40 @@ internal sealed partial class NamedLock : IDisposable
     {
         if (OperatingSystem.IsLinux())
         {
-            lease = BindLease(name, milliseconds, code);
+            _lease = BindLease(name, milliseconds, code);
             return;
         }
-        mutex = new(false, name);
+        _mutex = new(false, name);
         try
         {
             try
             {
-                taken = mutex.WaitOne(milliseconds);
+                _taken = _mutex.WaitOne(milliseconds);
             }
-            catch (AbandonedMutexException) { taken = true; }
+            catch (AbandonedMutexException) { _taken = true; }
         }
-        catch { mutex.Dispose(); throw; }
-        if (!taken)
+        catch { _mutex.Dispose(); throw; }
+        if (!_taken)
         {
-            mutex.Dispose();
+            _mutex.Dispose();
             throw new CliError(code);
         }
     }
     public void Dispose()
     {
-        lease?.Dispose();
-        if (taken)
+        _lease?.Dispose();
+        if (_taken)
         {
-            taken = false;
+            _taken = false;
             try
             {
-                mutex!.ReleaseMutex();
+                _mutex!.ReleaseMutex();
             }
-            finally { mutex!.Dispose(); }
+            finally { _mutex!.Dispose(); }
         }
     }
 
-    static Socket BindLease(string name, int milliseconds, string code)
+    private static Socket BindLease(string name, int milliseconds, string code)
     {
         // An abstract socket is released by the kernel on close or death.
         var endpoint = new UnixDomainSocketEndPoint($"\0{name}-{EffectiveUserId()}");
@@ -89,7 +89,7 @@ internal sealed partial class NamedLock : IDisposable
 }
 internal static class Journal
 {
-    static NamedLock Lock(string file, string code)
+    private static NamedLock Lock(string file, string code)
     {
         if (OperatingSystem.IsLinux())
             return new NamedLock("dotcheck-journal-" + NamedLock.Key(file), 5000, code);
@@ -107,15 +107,18 @@ internal static class Journal
         }
         catch { throw new CliError("journal_write_failed"); }
     }
-    static string Text(JsonNode? node, string key, string fallback = "") => node?[key] is JsonValue v && v.TryGetValue<string>(out var s) ? s : fallback;
-    static object? Value(JsonNode? n) => n == null ? null : JsonSerializer.Deserialize(n.ToJsonString(), JsonOutputContext.Default.Object);
-    static bool Has(JsonNode n, string key) => n is JsonObject o && o.ContainsKey(key);
-    static bool Number(JsonNode? n, out long value)
+
+    private static string Text(JsonNode? node, string key, string fallback = "") => node?[key] is JsonValue v && v.TryGetValue<string>(out var s) ? s : fallback;
+    private static object? Value(JsonNode? n) => n == null ? null : JsonSerializer.Deserialize(n.ToJsonString(), JsonOutputContext.Default.Object);
+    private static bool Has(JsonNode n, string key) => n is JsonObject o && o.ContainsKey(key);
+
+    private static bool Number(JsonNode? n, out long value)
     {
         value = 0;
         return n is JsonValue v && (v.TryGetValue<long>(out value) || v.TryGetValue<string>(out var s) && long.TryParse(s, out value));
     }
-    static DateTimeOffset Time(JsonNode? node)
+
+    private static DateTimeOffset Time(JsonNode? node)
     {
         if (node is not JsonValue v || !v.TryGetValue<string>(out var s) || !DateTimeOffset.TryParse(s, out var time))
         {
@@ -124,7 +127,8 @@ internal static class Journal
 
         return time;
     }
-    static string Identity(JsonNode n)
+
+    private static string Identity(JsonNode n)
     {
         var time = Time(n["startedUtc"]);
         if (!Has(n, "runId"))
@@ -139,7 +143,8 @@ internal static class Journal
 
         return id.ToString("D");
     }
-    static void ValidateResult(JsonNode s)
+
+    private static void ValidateResult(JsonNode s)
     {
         if (!Number(s["exit"], out long exit) || exit < int.MinValue || exit > int.MaxValue || !new[] { "pass", "fail", "invalid" }.Contains(Text(s, "status")) || (exit == 0) != (Text(s, "status") == "pass") || Text(s, "outcome") == "")
         {
@@ -204,7 +209,8 @@ internal static class Journal
             catch (OverflowException) { throw new CliError("invalid_journal"); }
         }
     }
-    static void NoDuplicateKeys(JsonElement element)
+
+    private static void NoDuplicateKeys(JsonElement element)
     {
         if (element.ValueKind == JsonValueKind.Object)
         {
@@ -259,8 +265,7 @@ internal static class Journal
         var runs = new Dictionary<string, (JsonNode Start, JsonNode? Finish, bool Orphan)>(StringComparer.OrdinalIgnoreCase);
         string? latest = null;
         using var reader = new StringReader(snapshot);
-        string? line;
-        while ((line = reader.ReadLine()) != null)
+        while (reader.ReadLine() is { } line)
         {
             if (string.IsNullOrWhiteSpace(line))
             {
@@ -538,7 +543,7 @@ internal static class Journal
         return (p, code);
     }
 
-    static string VerifyIdentities(JsonArray expected, string[] paths, List<Report> current)
+    private static string VerifyIdentities(JsonArray expected, string[] paths, List<Report> current)
     {
         var actual = current.ToDictionary(r => r.Path, r => r.Sha256, FilePaths.Comparer);
         var indices = new HashSet<long>();
