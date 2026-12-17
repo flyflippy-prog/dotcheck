@@ -1,7 +1,7 @@
 # Using dotcheck
 
-Examples target v1.3.3 unless a version is explicitly pinned. For earlier releases,
-see the [v1.3.0 usage guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.0/docs/usage.md), [v1.2.0 usage guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.2.0/docs/usage.md), [v1.1.0 usage guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.1.0/docs/usage.md)
+Examples target v1.3.4 unless a version is explicitly pinned. For earlier releases,
+see the [v1.3.3 usage guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.3/docs/usage.md), [v1.3.0 usage guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.0/docs/usage.md), [v1.2.0 usage guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.2.0/docs/usage.md), [v1.1.0 usage guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.1.0/docs/usage.md)
 or [v1.0.0 usage guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.0.0/docs/usage.md).
 
 dotcheck turns .NET build/test output and TRX reports into a result you can act on.

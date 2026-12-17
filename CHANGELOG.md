@@ -2,6 +2,28 @@
 
 This changelog records user-facing changes and compatibility notes for dotcheck.
 
+## 1.3.4
+
+### Added
+
+- Publish signed SLSA build provenance using GitHub Artifact Attestations for
+  both release archives and their companion SHA-256 files. Verify the exact
+  source tag, commit, release workflow and GitHub-hosted runner before creating
+  a release draft.
+- Document independent provenance verification with GitHub CLI.
+
+### Changed
+
+- Refine CLI internals, including typed synchronization for native diagnostic
+  capture and more explicit private state. No new CLI options or journal schema
+  changes are introduced.
+
+### Compatibility
+
+- Windows x64 and Ubuntu 24.04/26.04 x64 distribution formats and installation
+  commands remain unchanged. Authenticode signing is not part of this release.
+- Earlier published releases are not rebuilt or retroactively attested.
+
 ## 1.3.3
 
 ### Added

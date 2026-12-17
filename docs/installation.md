@@ -2,19 +2,19 @@
 
 ## Verify build provenance
 
-Releases built with the new attestation-enabled release workflow include GitHub
+Starting with v1.3.4, the release workflow provides GitHub
 Artifact Attestations (SLSA build provenance) for both archives and their SHA-256
 files. Older releases, including v1.3.3, do not have these attestations.
 
 Download the archive for your platform and use a current, authenticated
-[GitHub CLI](https://cli.github.com/) to verify it. Substitute the actual
-attested release version for `vX.Y.Z` and the matching file name:
+[GitHub CLI](https://cli.github.com/) to verify it. For v1.3.4 on Linux:
 
 ```bash
-gh attestation verify dotcheck-X.Y.Z-linux-x64.tar.gz --repo flyflippy-prog/dotcheck --signer-workflow flyflippy-prog/dotcheck/.github/workflows/release.yml --source-ref refs/tags/vX.Y.Z --deny-self-hosted-runners
+gh attestation verify dotcheck-1.3.4-linux-x64.tar.gz --repo flyflippy-prog/dotcheck --signer-workflow flyflippy-prog/dotcheck/.github/workflows/release.yml --source-ref refs/tags/v1.3.4 --deny-self-hosted-runners
 ```
 
-On Windows use the same command with `dotcheck-X.Y.Z-win-x64.zip`. You can
+On Windows use the same command with `dotcheck-1.3.4-win-x64.zip`. For a
+later release, use its exact version in both the filename and source ref. You can
 also verify the corresponding `.sha256` file the same way. To require a
 specific source commit, add `--source-digest <commit-sha>`. Do not execute a
 download if the expected attestation fails verification.
@@ -76,7 +76,7 @@ agents, use `mise exec -- dotcheck` to avoid requiring interactive activation.
 For a project-specific pinned version, run from the project directory:
 
 ```bash
-mise use github:flyflippy-prog/dotcheck@1.3.3
+mise use github:flyflippy-prog/dotcheck@1.3.4
 mise exec -- dotcheck --version
 ```
 
@@ -136,17 +136,17 @@ serialize access externally if containers share them.
 
 ## Windows x64 ZIP
 
-This guide targets v1.3.3. Before publication, use the [latest published release](https://github.com/flyflippy-prog/dotcheck/releases/latest) and its matching guide.
+This guide targets v1.3.4. Before publication, use the [latest published release](https://github.com/flyflippy-prog/dotcheck/releases/latest) and its matching guide.
 
-Download the [Windows x64 ZIP](https://github.com/flyflippy-prog/dotcheck/releases/download/v1.3.3/dotcheck-1.3.3-win-x64.zip) and [SHA-256 file](https://github.com/flyflippy-prog/dotcheck/releases/download/v1.3.3/dotcheck-1.3.3-win-x64.zip.sha256) for v1.3.3 into a new directory. In that directory:
+Download the [Windows x64 ZIP](https://github.com/flyflippy-prog/dotcheck/releases/download/v1.3.4/dotcheck-1.3.4-win-x64.zip) and [SHA-256 file](https://github.com/flyflippy-prog/dotcheck/releases/download/v1.3.4/dotcheck-1.3.4-win-x64.zip.sha256) for v1.3.4 into a new directory. In that directory:
 
 ```powershell
-$zip = '.\dotcheck-1.3.3-win-x64.zip'
+$zip = '.\dotcheck-1.3.4-win-x64.zip'
 $expected = ((Get-Content -LiteralPath "$zip.sha256" -Raw).Trim() -split '\s+')[0]
 if ($expected -notmatch '^[0-9a-fA-F]{64}$' -or (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw 'ZIP checksum mismatch' }
-if (Test-Path '.\dotcheck-1.3.3-win-x64') { throw 'Choose a new extraction directory' }
+if (Test-Path '.\dotcheck-1.3.4-win-x64') { throw 'Choose a new extraction directory' }
 Expand-Archive -LiteralPath $zip -DestinationPath .
-$dc = (Resolve-Path '.\dotcheck-1.3.3-win-x64\dotcheck.exe').Path
+$dc = (Resolve-Path '.\dotcheck-1.3.4-win-x64\dotcheck.exe').Path
 & $dc --version -Json
 ```
 
@@ -155,14 +155,15 @@ neither a separate runtime nor PowerShell; PowerShell is the shell used in these
 examples. Build/Run use your project's SDK. PATH registration is optional.
 
 Keep LICENSE, NOTICE, both DOTNET license/notice files, and the documentation
-with the executable. Extract each version into a separate directory. For v1.0.0,
+with the executable. Extract each version into a separate directory. For v1.3.3, use its
+[versioned installation guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.3/docs/installation.md). For v1.0.0,
 see the [original installation guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.0.0/docs/installation.md). For v1.1.0, see its [installation guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.1.0/docs/installation.md). For v1.2.0 and v1.3.0, use their [v1.2.0 guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.2.0/docs/installation.md) and [v1.3.0 guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.0/docs/installation.md), respectively.
 
 Run the executable by its full path, or register the directory for the current user:
 
 ```powershell
-& 'C:\tools\dotcheck\dotcheck-1.3.3-win-x64\dotcheck.exe' -Help
-& 'C:\tools\dotcheck\dotcheck-1.3.3-win-x64\dotcheck.exe' -Install
+& 'C:\tools\dotcheck\dotcheck-1.3.4-win-x64\dotcheck.exe' -Help
+& 'C:\tools\dotcheck\dotcheck-1.3.4-win-x64\dotcheck.exe' -Install
 ```
 
 `-Install` registers the current executable's directory in User PATH and records
@@ -194,7 +195,7 @@ and directory for rollback. Never mix manual registration with a package manager
 For a manually registered copy:
 
 ```powershell
-& 'C:\tools\dotcheck\dotcheck-1.3.3-win-x64\dotcheck.exe' -Uninstall
+& 'C:\tools\dotcheck\dotcheck-1.3.4-win-x64\dotcheck.exe' -Uninstall
 ```
 
 This removes owned registration, not files. Stop active runs before removing the

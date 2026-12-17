@@ -26,12 +26,14 @@ in public issues or pull requests. Do not test against systems you do not own.
 
 ## Maintenance status
 
-Security fixes target the current Windows x64 release line. There is no promised
-response time or maintenance commitment for older versions. Other
-operating systems, ARM64, and actual MTP are not verified targets. Windows x64
-Native AOT passes CI; ZIP distribution currently uses the managed build.
+Security fixes target the current release line. There is no promised response
+time or maintenance commitment for older versions. The distributed managed
+packages target Windows x64 and Ubuntu 24.04/26.04 x64. Windows x64 Native AOT
+passes CI; ZIP distribution uses the managed build. MTP coverage is limited to
+the smoke-tested combinations in the [compatibility contract](docs/compatibility.md).
+Other operating systems and architectures are not verified distribution targets.
 
 Release checks are recorded in [the publication checklist](docs/releasing.md).
-For releases built with the attestation-enabled workflow, verify signed build
+Starting with v1.3.4, verify signed build
 provenance as described in [the installation guide](docs/installation.md#verify-build-provenance).
 This is not Authenticode signing or a guarantee of absence of vulnerabilities.

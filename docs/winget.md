@@ -3,7 +3,8 @@
 The official community catalog lists `flyflippy.dotcheck` for Windows x64.
 See the [installation guide](installation.md#windows-x64-via-winget) for
 installation, upgrade, and removal. The initial [v1.0.0 submission](https://github.com/microsoft/winget-pkgs/pull/458040)
-and the [v1.3.2 update](https://github.com/microsoft/winget-pkgs/pull/506066) have merged.
+and the [v1.3.2 update](https://github.com/microsoft/winget-pkgs/pull/506066) and
+[v1.3.3 update](https://github.com/microsoft/winget-pkgs/pull/507137) have merged.
 Each catalog update follows a separate submission after the GitHub Release.
 Preserve published tags, archives, checksums, and version-specific URLs.
 

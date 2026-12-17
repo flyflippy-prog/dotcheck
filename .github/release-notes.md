@@ -1,27 +1,45 @@
-dotcheck 1.3.3 accepts POSIX-style long options such as
-`--max-output-bytes` alongside existing PowerShell-style options.
+dotcheck 1.3.4 adds cryptographically verifiable build provenance for the Windows
+and Linux release downloads. GitHub Artifact Attestations bind each archive
+and its companion SHA-256 file to the release workflow, source tag and commit.
 
-```bash
-dotcheck --path results.trx --mode failed --max-output-bytes 4096
+CLI internals have also been refined, including typed synchronization for native
+diagnostic capture. Existing command-line options and journal schema are unchanged.
+
+## Install or upgrade
+
+Windows x64 (after WinGet catalog indexing):
+
+```powershell
+winget upgrade --id flyflippy.dotcheck --exact --source winget
 ```
 
-Place dotcheck options before `--dotnet-args`. On Ubuntu x64, Mise can
-install the GitHub release directly with
-`mise use github:flyflippy-prog/dotcheck@1.3.3`.
-
-## Download and verify
-
-Choose the Windows x64 ZIP or Linux x64 tar.gz and its companion SHA-256 file.
-For Ubuntu 24.04 or 26.04 x64 with the required system libraries installed:
+Ubuntu 24.04 or 26.04 x64, with the required system libraries and Mise installed:
 
 ```bash
-sha256sum --strict -c dotcheck-1.3.3-linux-x64.tar.gz.sha256 &&
-  tar -xzf dotcheck-1.3.3-linux-x64.tar.gz &&
-  ./dotcheck-1.3.3-linux-x64/dotcheck --version --json
+mise use -g github:flyflippy-prog/dotcheck@1.3.4
+mise exec -- dotcheck --version --json
 ```
 
-Both archives bundle .NET 11. Build and Run use the project SDK.
-VSTest is checked on Windows x64 and both Ubuntu x64 versions.
-The release checks also cover MTP on Windows x64 and Ubuntu 26.04 x64.
+## Verify downloads
 
-[Installation](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.3/docs/installation.md) · [Compatibility contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.3/docs/compatibility.md) · [Changelog](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.3/CHANGELOG.md)
+Download the matching archive and its `.sha256` file. With an authenticated
+current GitHub CLI, verify the release provenance before extracting the archive.
+
+```powershell
+gh attestation verify dotcheck-1.3.4-win-x64.zip --repo flyflippy-prog/dotcheck --signer-workflow flyflippy-prog/dotcheck/.github/workflows/release.yml --source-ref refs/tags/v1.3.4 --deny-self-hosted-runners
+```
+
+```bash
+gh attestation verify dotcheck-1.3.4-linux-x64.tar.gz --repo flyflippy-prog/dotcheck --signer-workflow flyflippy-prog/dotcheck/.github/workflows/release.yml --source-ref refs/tags/v1.3.4 --deny-self-hosted-runners
+```
+
+Verify the companion checksum file with the same command using its `.sha256`
+filename, then check the archive SHA-256 as described in the installation guide.
+Attestations verify provenance and integrity, not the absence of vulnerabilities,
+and are not Windows Authenticode signatures.
+
+Both archives bundle .NET 11. Build and Run use the project SDK. The release
+gate covers Windows x64, Ubuntu 24.04 and 26.04 x64, VSTest, MTP on Windows and
+Ubuntu 26.04, restricted Linux containers, and WinGet portable installation.
+
+[Installation](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.4/docs/installation.md) · [Compatibility contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.4/docs/compatibility.md) · [Changelog](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.4/CHANGELOG.md)
