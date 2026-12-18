@@ -17,8 +17,9 @@ rerunning work merely to change its presentation.
 2. If sufficient evidence already exists for the question, inspect it instead of
    launching another build or test. Distinguish historical evidence from proof
    about current sources.
-3. For an authorized execution, use an already installed, trusted dotcheck
-   executable. Resolve the actual application if command resolution is ambiguous.
+3. Before invoking dotcheck (including read-only report inspection), use an
+   already installed, trusted executable. Resolve the actual application if
+   command resolution is ambiguous.
    Inspect its version and capabilities (examples target v1.3.4):
 
    ```bash
@@ -27,28 +28,30 @@ rerunning work merely to change its presentation.
 
    If unavailable, incompatible or unsupported in this environment, follow the
    fallback in [execution and recovery](references/execution-and-recovery.md).
-   Never install, upgrade, download tools, change PATH or bypass sandbox
-   restrictions without authorization.
+   Install, upgrade, download tools or change PATH only with explicit
+   authorization. Never bypass sandbox or repository security policy.
 4. Choose Build for compilation, Run for behavioral verification, and Path for
    existing TRX. Run normally builds; do not automatically build first.
 
 ## Run once with bounded evidence
 
-From the target repository, substitute its actual paths and settings. The
-examples use POSIX long aliases supported since v1.3.3; see the installed
-version's help if options differ.
+From the target repository, substitute its actual paths and settings. Choose
+one action. Before execution, create a unique, owned, private evidence directory
+(outside source control or verified ignored by it). Use a new journal per
+attempt and create its parent. Examples use long aliases supported since v1.3.3.
 
 ```bash
-dotcheck --build --project src/App/App.csproj --json --max-output-bytes 4096
-dotcheck --run --project tests/App.Tests/App.Tests.csproj --json --compact --max-output-bytes 4096
+dotcheck --build --project src/App/App.csproj --journal-path private-evidence/build-001/runs.jsonl --reason "Verify compilation" --json --max-output-bytes 4096
+dotcheck --run --project tests/App.Tests/App.Tests.csproj --results-directory private-evidence/run-001 --journal-path private-evidence/run-001/runs.jsonl --reason "Verify affected tests" --json --compact --max-output-bytes 4096
 ```
 
 - Select tests with a runner-compatible filter only when appropriate; a narrow
   pass does not verify the entire suite.
-- Use a new private results directory and, for follow-up or handoff, a journal
-  with a concrete reason. Create its parent directory before execution. See
-  [execution and recovery](references/execution-and-recovery.md) for examples,
-  runner selection and sandbox handling.
+- Retain the journal and exact report paths for follow-up. If policy forbids
+  writing a journal, run only an allowed check and state that some omitted
+  diagnostics may not be recoverable. See
+  [execution and recovery](references/execution-and-recovery.md) for runner
+  selection, evidence retention and sandbox handling.
 - Use no-build/no-restore flags only when matching outputs and dependencies are
   independently established. Keep actual repository-defined gates.
 - Preserve the process exit code and JSON separately. Keep stderr separate;
@@ -65,12 +68,16 @@ dotcheck --run --project tests/App.Tests/App.Tests.csproj --json --compact --max
 ## Inspect without rerunning
 
 Use the exact TRX from the relevant attempt (not a directory of mixed runs), or
-the saved run ID and its journal. Example paths and IDs are placeholders.
+the saved run ID and its journal. Compact successes intentionally omit the run
+ID; with a unique journal containing only this attempt, use LastRun to retrieve
+its result and ID. Never use an unrelated LastRun. Example paths and IDs are
+placeholders.
 
 ```bash
 dotcheck --path private-evidence/run-001/results.trx --mode Failed --top 5
 dotcheck --path private-evidence/run-001/results.trx --mode Detail --test Namespace.FailingTest --top 1 --stack-lines 3
 dotcheck --run-id RUN_ID --journal-path private-evidence/run-001/runs.jsonl --json
+dotcheck --last-run --journal-path private-evidence/run-001/runs.jsonl --json
 ```
 
 Use Detail for a specific failed test, RunErrors for test-host/run errors, and

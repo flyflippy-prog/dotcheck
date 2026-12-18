@@ -17,8 +17,8 @@ fallback rather than installing software automatically.
 Review and obtain the complete
 [`skills/dotnet-build-test-diagnostics/`](../skills/dotnet-build-test-diagnostics)
 directory from a trusted dotcheck checkout or a release tag that includes it.
-Copy the entire directory, including `references/`, `LICENSE` and `NOTICE`, into your selected
-agent's skill location. Do not overwrite an existing skill without reviewing
+Copy the entire directory, including `references/`, `LICENSE` and `NOTICE`,
+into your selected agent's skill location. Do not overwrite an existing skill without reviewing
 the differences.
 
 | Agent | Project scope | User scope |
@@ -56,6 +56,6 @@ Run the repository's static skill checks with Python 3.9+ (standard library only
 python3 tests/validate-agent-skill.py
 ```
 
-The [evaluation cases](../tests/agent-skill-evals.json) define prompts and
+The same static checks run in the CLI verification workflow. The [evaluation cases](../tests/agent-skill-evals.json) define prompts and
 observable success criteria for later agent testing. They are not executed
 by the static validator and are not benchmark results.

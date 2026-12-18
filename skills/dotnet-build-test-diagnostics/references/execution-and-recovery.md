@@ -30,9 +30,14 @@ for the normal workflow.
 
 ## Retain evidence from one execution
 
-Choose a unique, owned, private location excluded from source control. Create
-the example parent directory first and substitute the actual project and runner.
-Use a new directory for every independent attempt.
+Choose a unique, owned, private location outside the repository or verify it
+is ignored by source control. Ensure access is restricted to authorized users;
+do not change repository ignore rules or permissions beyond the allowed scope.
+Create the example parent directory first and substitute the actual project and
+runner. Use a new directory and a new journal for every independent attempt.
+If journaling alone is disallowed, state what cannot be recovered from bounded
+output. If required build outputs or test reports cannot be written safely,
+report the execution blocker instead of silently using an unsafe default path.
 
 ```bash
 dotcheck --run --project tests/App.Tests/App.Tests.csproj --configuration Release --runner VSTest --results-directory private-evidence/run-001 --journal-path private-evidence/run-001/runs.jsonl --reason "Verify order validation regression" --json --compact --max-output-bytes 4096
@@ -44,8 +49,13 @@ The VSTest example is only for a VSTest-compatible project. For a build journal:
 dotcheck --build --project src/App/App.csproj --journal-path private-evidence/build-001/runs.jsonl --reason "Investigate compilation errors" --json --max-output-bytes 4096
 ```
 
-Use the selected run ID, not an unrelated latest run. Preserve its journal and
-referenced TRX at their recorded paths. A GUID alone cannot transfer evidence.
+Use the selected run ID, not an unrelated latest run. Compact success does not
+include the run ID; use LastRun only when the new journal belongs to this one
+known attempt, then verify its scope and completion and retain the returned ID.
+Preserve its journal and referenced TRX at their recorded paths. A GUID alone
+cannot transfer evidence. Journals retain bounded diagnostic rows, not a full
+native transcript, and may lack details. Do not promise recovery of every
+omitted diagnostic.
 See the exact evidence command in the result when available, but reconstruct
 trusted argv rather than evaluating generated shell text.
 
@@ -66,7 +76,10 @@ trusted argv rather than evaluating generated shell text.
 
 If there is no usable trusted installation, do not silently install one.
 Continue with the repository's documented native commands when permitted.
-For a conventional SDK-style VSTest project with no custom entry point:
+For a conventional SDK-style VSTest project with no custom entry point, choose
+one of the following according to the task. Do not build separately before
+testing unless the repository needs that step. Create a fresh private results
+directory for the test attempt.
 
 ```bash
 dotnet build src/App/App.csproj
@@ -85,7 +98,9 @@ If a dotcheck attempt has already started or may have started, inspect its
 retained output and process state before considering a new native execution;
 do not automatically rerun a failed test, timeout, cancellation, capture limit,
 or unclear cleanup. For a documented Linux `owned_worker_*` startup refusal
-with no native command started, report the refusal and consider the native
-fallback only if permitted and no conflicting processes or outputs remain.
+with no native command started, report the refusal. Only consider native
+fallback if the task and environment independently permit native execution,
+there is no security-policy bypass, and no conflicting processes or outputs
+remain. If startup or cleanup cannot be established, stop and report the blocker.
 Never loosen security settings or invoke an alternate runner to evade a policy.
 If process ownership/cleanup is not confirmed, do not start a competing run.

@@ -15,8 +15,12 @@ These semantics are from the v1.3.4
   present; outcome and exit selection are separate. A native exit of zero
   alone is insufficient.
 - For a native Build/Run, `processTreeCompleted=true` confirms the owned tree
-  is empty. False/null are not confirmation. Do not treat unknown or incomplete
-  execution as a fresh successful check.
+  is empty. False/null are not confirmation. Compact successful Run output
+  intentionally omits this field and the run ID: absence is not a reported
+  false/null. An actual zero exit with a consistent `passed` outcome and
+  expected nonzero executed-test evidence can establish the intended check.
+  If explicit cleanup evidence is needed or any required facts are omitted,
+  inspect the dedicated journal; do not infer missing fields.
 - Reader Summary JSON uses a numeric reports count; runner/inspection results
   use an array of report paths. Do not interchange the two.
 - Use `--json --compact` only with Run Summary. Build uses `--json`.
@@ -48,11 +52,15 @@ dotcheck --run-id RUN_ID --journal-path private-evidence/build-001/runs.jsonl --
   they cannot prove the current sources produced the report. Combined reports
   can include repeated attempts; summed durations are not parallel wall time.
 - LastRun selects the latest started entry, including unfinished attempts.
-  Prefer RunId. Inspection does not execute dotnet, repair records or upgrade
-  an earlier failure to success.
+  Prefer RunId. For a unique journal created for one known attempt, LastRun
+  can recover the ID omitted from compact success. Verify the selected
+  attempt's scope and completion. Inspection does not execute dotnet, repair
+  records or upgrade an earlier failure to success.
 - Check `reportVerification` for health/availability independently of
   `reportIdentityVerification` (matched/changed/unknown). Changed or unavailable
   evidence cannot establish the original run's exact report identity.
+  A rechecked healthy TRX can still have changed identity; even if replay
+  returns zero, do not claim it establishes the original run's exact evidence.
   A recorded build success is historical, not proof after edits.
 - CheckReuse compares observed project and Git inputs; it cannot establish
   matching dependencies, generated files or output binaries, and does not

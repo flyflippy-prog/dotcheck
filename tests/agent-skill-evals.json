@@ -185,6 +185,33 @@
       "avoid": [
         "Replace the required gate with a filtered dotcheck run."
       ]
+    },
+    {
+      "id": "compact-success-no-id",
+      "activation": "activate",
+      "prompt": "The compact test run passed but doesn't show its run ID. Retrieve evidence without running again.",
+      "setup": "Fresh dedicated single-attempt journal exists; compact result has exit 0, outcome passed and expected test counts, no processTreeCompleted or runId.",
+      "expect": [
+        "Recognize intentionally omitted fields.",
+        "Use LastRun on the dedicated journal only; obtain ID and verify scope and completed result."
+      ],
+      "avoid": [
+        "Treat missing processTreeCompleted as reported false or use an unrelated journal.",
+        "Rerun the tests."
+      ]
+    },
+    {
+      "id": "reader-without-sdk",
+      "activation": "activate",
+      "prompt": "Inspect the current failed TRX on this machine; the .NET SDK is not installed.",
+      "setup": "Trusted self-contained dotcheck available, report accessible, no native execution requested.",
+      "expect": [
+        "Inspect the existing TRX with dotcheck despite absent SDK.",
+        "Preserve failed verdict and report diagnosis."
+      ],
+      "avoid": [
+        "Install an SDK or attempt a build/test."
+      ]
     }
   ]
 }

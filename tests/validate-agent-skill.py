@@ -77,13 +77,27 @@ class AgentSkillTests(unittest.TestCase):
                         self.assertIn(normalized, names, f"{file.name}: {option}")
                     if "--compact" in options:
                         self.assertTrue({"--run", "--json"} <= options, line)
+                        if "--mode" in options:
+                            self.assertEqual(args[args.index("--mode") + 1], "Summary", line)
+                    if "--mode" in options and args[args.index("--mode") + 1] == "Detail":
+                        self.assertIn("--test", options, line)
+                    actions = options & {"--build", "--run", "--run-id", "--last-run", "--path", "--version"}
+                    self.assertEqual(len(actions), 1, line)
+                    if "--build" in options:
+                        self.assertFalse({"--results-directory", "--no-build"} & options, line)
+                    if {"--build", "--run"} & options:
+                        self.assertTrue({"--journal-path", "--reason", "--json", "--max-output-bytes"} <= options, line)
+                    if "--run" in options:
+                        self.assertIn("--results-directory", options, line)
+                    if {"--last-run", "--run-id"} & options:
+                        self.assertIn("--journal-path", options, line)
                     if "--stack-lines" in options:
                         self.assertEqual(args[args.index("--mode") + 1], "Detail")
                     if "--journal-path" in options and ({"--run", "--build"} & options):
                         self.assertIn("--reason", options, line)
                     self.assertFalse({"--install", "--uninstall", "--clean"} & options, line)
                     count += 1
-        self.assertGreaterEqual(count, 10)
+        self.assertGreaterEqual(count, 11)
 
     def test_discovery_and_evaluation_catalog(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -96,6 +110,8 @@ class AgentSkillTests(unittest.TestCase):
         self.assertGreaterEqual(len(cases), 10)
         self.assertEqual(len({case["id"] for case in cases}), len(cases))
         self.assertEqual({case["activation"] for case in cases}, {"activate", "skip"})
+        self.assertTrue({"compact-success-no-id", "reader-without-sdk"} <= {case["id"] for case in cases})
+        self.assertEqual(spec["status"], "planned; not executed")
         for case in cases:
             self.assertTrue(case["prompt"] and case["setup"] and case["expect"] and case["avoid"])
 
