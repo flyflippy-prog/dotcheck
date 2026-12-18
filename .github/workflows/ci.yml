@@ -14,6 +14,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  agent-skill:
+    name: Agent Skill static validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Validate portable skill
+        run: python3 tests/validate-agent-skill.py
+
   windows:
     name: Windows x64 (${{ matrix.publish }})
     runs-on: windows-2025
