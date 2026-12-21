@@ -111,6 +111,11 @@ the compiler, test framework, debugger or CI system.
 
 ## Coding agents: run once, investigate the evidence
 
+For agents that support [Agent Skills](https://agentskills.io/), use the
+[portable .NET build and test diagnostics skill](docs/agent-skill.md). It
+covers execution, saved evidence, failure diagnosis and native fallback.
+The instructions below also work without skill support.
+
 For `AGENTS.md` or `CLAUDE.md`, start with this instruction. The
 [complete agent guidance](#complete-section-to-copy-into-agentsmd) covers
 output limits, runner selection and sandbox requirements.
