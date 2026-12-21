@@ -1,19 +1,56 @@
 # dotcheck
 
-dotcheck runs .NET builds and tests with compact diagnostics and lets you inspect
-saved TRX reports without rerunning tests. Missing or inconsistent reports are
-treated as invalid, so automation cannot mistake unconfirmed test execution for success.
+**Compact .NET build and test diagnostics for AI coding agents, developers, and CI.**
 
-**Windows x64 and Ubuntu x64 · Self-contained executables · Apache-2.0**
+Run a .NET build or test suite and limit how much output reaches your terminal
+or agent's context. When a test fails, inspect the saved TRX report for the
+error and stack trace without running the tests again.
 
-[Latest published release](https://github.com/flyflippy-prog/dotcheck/releases/latest) · [Quick start](#quick-start) · [CLI reference](docs/compatibility.md)
+**Windows x64 · Ubuntu x64 · Self-contained executables · Apache-2.0**
 
-[Usage](docs/usage.md) · [Installation](docs/installation.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Actions](https://github.com/flyflippy-prog/dotcheck/actions) · [Releases](https://github.com/flyflippy-prog/dotcheck/releases)
+[Quick start](#quick-start) · [Coding agents](#coding-agents-run-once-investigate-the-evidence) · [CLI reference](docs/compatibility.md) · [Latest release](https://github.com/flyflippy-prog/dotcheck/releases/latest)
+
+## Why use dotcheck?
+
+| For | What you get |
+|---|---|
+| Coding agents | Cap stdout with `--max-output-bytes` and revisit a journaled run by ID. |
+| Developers | Find compiler errors or inspect a single failed test, even from a CI report. |
+| CI | Get JSON and explicit exit codes. Missing or inconsistent TRX reports cannot produce a passing test run. |
+
+### One test run, two questions
+
+Which test failed?
+
+```bash
+dotcheck --path failed.trx --mode Failed --top 1
+```
+
+```text
+FAIL matched=1 omitted=0
+test=Synthetic.Fail
+```
+
+What was the error, and where did it happen?
+
+```bash
+dotcheck --path failed.trx --mode Detail --test Synthetic.Fail --top 1 --stack-lines 2
+```
+
+```text
+FAIL matched=1 omitted=0
+test=Synthetic.Fail | outcome=Failed | message=password=[redacted] Assertion failure | stack=at Synthetic.Fail() | at Synthetic.Run()
+```
+
+Both commands read the same [synthetic report](tests/fixtures/failed.trx) and
+return exit code 1 because the test failed. The output was recorded with
+v1.0.0. The long option names shown here require v1.3.3 or later.
+[Try it without a project or SDK](#try-it-without-a-project-or-sdk).
+
+## Quick start
 
 Starting with v1.3.4, verify the origin of release downloads using
 [GitHub Artifact Attestations](docs/installation.md#verify-build-provenance).
-
-## Quick start
 
 ### Windows x64 via WinGet
 
@@ -38,8 +75,8 @@ mise exec -- dotcheck --version
 
 See the [installation guide](docs/installation.md#linux-x64) for prerequisites,
 version pinning, upgrades, removal and manual downloads. For manual Windows
-installation, set `$dc` to the extracted executable path in the PowerShell
-examples below. Report and journal inspection are self-contained. Build and Run
+installation, replace `dotcheck` with the extracted executable path when
+setting `$dc` below. Report and journal inspection are self-contained. Build and Run
 use your project's SDK.
 
 ### Try it without a project or SDK
@@ -53,27 +90,14 @@ $dc = 'dotcheck' # Use the extracted executable path for a manual installation.
 & $dc -Path .\failed.trx -Mode Detail -Test Synthetic.Fail -Top 1 -StackLines 2
 ```
 
-Expected output (recorded on v1.0.0; the fixture and relevant reader interface
-remain available in later releases):
-
-```text
-FAIL matched=1 omitted=0
-test=Synthetic.Fail
-```
-
-```text
-FAIL matched=1 omitted=0
-test=Synthetic.Fail | outcome=Failed | message=password=[redacted] Assertion failure | stack=at Synthetic.Fail() | at Synthetic.Run()
-```
-
-Both commands intentionally return exit 1. The first finds the failed test;
-the second retrieves its message and stack from the same file. Neither runs tests.
+Compare the results with [the example above](#one-test-run-two-questions).
 
 ### Use it in your project
 
 From your project checkout, replacing the example project and test names:
 
 ```powershell
+$dc = 'dotcheck' # Use the extracted executable path for a manual installation.
 & $dc -Build -Project .\src\App\App.csproj
 & $dc -Run -Project .\tests\App.Tests\App.Tests.csproj -Filter 'FullyQualifiedName~OrderTests'
 ```
@@ -81,14 +105,6 @@ From your project checkout, replacing the example project and test names:
 Run normally builds the project itself; use Build separately when compilation
 is the question. Keep the TRX paths from the run, inspect saved evidence, fix
 the code, then run appropriate tests again to verify the fix.
-
-## Why use dotcheck?
-
-| For | What you get |
-|---|---|
-| Developers | Compiler diagnostics and selected failed-test details instead of the full console transcript. |
-| CI | JSON and explicit exit codes; strict TRX validation and freshness checks reject unconfirmed success. |
-| Coding agents | Bounded stdout, saved evidence and a consistent inspection interface across projects. |
 
 dotcheck can also inspect TRX from another tool or CI job. It does not replace
 the compiler, test framework, debugger or CI system.
@@ -219,6 +235,8 @@ build success does not verify current sources. Missing retained diagnostics mean
 that diagnostics are unavailable, rather than that no diagnostics occurred.
 
 ## Development and verification
+
+[Usage](docs/usage.md) · [Installation](docs/installation.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Actions](https://github.com/flyflippy-prog/dotcheck/actions) · [Releases](https://github.com/flyflippy-prog/dotcheck/releases)
 
 Use the SDK specified by `global.json` and PowerShell 7. To build from a source checkout:
 
