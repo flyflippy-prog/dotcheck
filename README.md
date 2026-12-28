@@ -16,7 +16,29 @@ error and stack trace without running the tests again.
 |---|---|
 | Coding agents | Cap stdout with `--max-output-bytes` and revisit a journaled run by ID. |
 | Developers | Find compiler errors or inspect a single failed test, even from a CI report. |
-| CI | Get JSON and explicit exit codes. Missing or inconsistent TRX reports cannot produce a passing test run. |
+| CI | Get JSON, explicit exit codes, and validation of discovered TRX reports. |
+
+### Evidence and reliability
+
+- **Multi-report TRX analysis:** aggregate discovered reports, deduplicate report
+  paths, and validate summary counters against individual test results. Distinct
+  reports with the same filename in different directories are supported.
+- **Freshness checks:** native test runs check file modification time and the
+  TRX run start time. Use `-NotBefore` when inspecting saved reports.
+- **Concurrent execution:** OS-level worktree locks coordinate dotcheck runs.
+  Journal appends and snapshot reads use a separate interprocess lock.
+- **Verifiable saved evidence:** journaled runs have unique GUIDs, SHA-256
+  fingerprints of parsed TRX bytes, and available project, Git and SDK
+  observations. Replay checks report health and content identity separately.
+- **Bounded, redacted diagnostics:** output limits preserve the execution exit
+  code, and compact output prioritizes actionable evidence. Common credential
+  patterns are redacted before diagnostic text is truncated.
+
+See the [compatibility contract](docs/compatibility.md) for technical details.
+Regression coverage includes
+[same-name reports and identity checks](tests/contract-regressions.ps1),
+[concurrent journal access](tests/legacy-harness.ps1), and
+[Linux report aggregation](tests/linux-smoke.ps1).
 
 ### One test run, two questions
 
