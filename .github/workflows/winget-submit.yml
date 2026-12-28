@@ -169,6 +169,15 @@ jobs:
           if ($files.Count -ne 3 -or ($files | Where-Object PSIsContainer) -or (Compare-Object $expected $files.Name -CaseSensitive)) { throw 'Unexpected manifest file set' }
           $account = Invoke-RestMethod 'https://api.github.com/user' -Headers @{ Authorization = "Bearer $env:WINGET_CREATE_GITHUB_TOKEN" }
           if ($account.login -ne 'flyflippy-prog') { throw 'WingetCreate token must belong to flyflippy-prog' }
+          # Only fast-forward the fork. Never overwrite independent commits.
+          $headers = @{ Authorization = "Bearer $env:WINGET_CREATE_GITHUB_TOKEN" }
+          $comparison = Invoke-RestMethod 'https://api.github.com/repos/microsoft/winget-pkgs/compare/master...flyflippy-prog:master' -Headers $headers
+          if ($comparison.status -eq 'behind') {
+            $sync = Invoke-RestMethod -Method Post -Uri 'https://api.github.com/repos/flyflippy-prog/winget-pkgs/merge-upstream' -Headers $headers -ContentType 'application/json' -Body '{"branch":"master"}'
+            if ($sync.merge_type -notin 'fast-forward', 'none') { throw 'Unexpected WinGet fork sync result' }
+          } elseif ($comparison.status -ne 'identical') {
+            throw 'WinGet fork master contains independent commits. Review it before retrying.'
+          }
           $tool = Join-Path $env:LOCALAPPDATA 'Microsoft/WindowsApps/wingetcreate.exe'
           $output = & $tool submit --no-open --prtitle "Update: flyflippy.dotcheck to $env:RELEASE_VERSION" manifests
           $code = $LASTEXITCODE
