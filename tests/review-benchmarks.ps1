@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory)][string]$CandidateTool,
     [ValidateRange(3, 31)][int]$Repetitions = 7,
     [switch]$AgentScenarios,
+    [switch]$ReaderScenarios,
     [string]$OutputFile = (Join-Path $PSScriptRoot '../evidence/code-review-benchmarks.json')
 )
 $ErrorActionPreference = 'Stop'
@@ -29,7 +30,7 @@ foreach ($i in 1..1000) {
 }
 [IO.File]::WriteAllText($journal, $builder.ToString())
 
-function Sample([string]$Tool, [string[]]$Arguments) {
+function Sample([string]$Tool, [string[]]$Arguments, [int]$ExpectedExit = 0, [switch]$ReturnText) {
     $process = [Diagnostics.Process]::new()
     $process.StartInfo = [Diagnostics.ProcessStartInfo]::new($Tool)
     $process.StartInfo.UseShellExecute = $false
@@ -50,27 +51,75 @@ function Sample([string]$Tool, [string[]]$Arguments) {
         $timer.Stop()
         $text = $stdout.GetAwaiter().GetResult()
         $null = $stderr.GetAwaiter().GetResult()
-        if ($process.ExitCode -ne 0) { throw "Workload failed (exit=$($process.ExitCode))" }
+        if ($process.ExitCode -ne $ExpectedExit) { throw "Expected exit $ExpectedExit, received $($process.ExitCode)" }
         $null = $text | ConvertFrom-Json
+        if ($ReturnText) { return $text }
         return @{ milliseconds=$timer.Elapsed.TotalMilliseconds; peakRootBytes=$(if ($peak -gt 0) { $peak }) }
     } finally { $process.Dispose() }
 }
 
 $results = [Collections.Generic.List[object]]::new()
-foreach ($workload in @(
+$workloads = @(
     @{ name='startup'; arguments=@('-Help','-Json') },
     @{ name='reader10000'; arguments=@('-Path',$large,'-Json') },
     @{ name='journal1000'; arguments=@('-LastRun','-JournalPath',$journal,'-Json') }
-)) {
+)
+if ($ReaderScenarios) {
+    $flat = Join-Path $root 'flat.trx'
+    $expanded = Join-Path $root 'expanded.trx'
+    $mixed = Join-Path $root 'mixed.trx'
+    foreach ($path in @($flat, $expanded, $mixed)) {
+        $count = if ($path -eq $mixed) { 10000 } else { 100000 }
+        $writer = [IO.StreamWriter]::new($path)
+        try {
+            $writer.WriteLine('<TestRun><Results>')
+            for ($i = 1; $i -le $count; $i++) {
+                $group = if ($i % 100 -eq 0) { 'SelectedGroup' } else { 'Synthetic' }
+                $duration = [TimeSpan]::FromMilliseconds(($i % 10000) + 1).ToString('c', [Globalization.CultureInfo]::InvariantCulture)
+                $writer.Write("<UnitTestResult testName='$group.Test$i' duration='$duration' ")
+                if ($path -eq $expanded) {
+                    $writer.WriteLine("outcome='Passed'><Output><StdOut>Synthetic output</StdOut></Output></UnitTestResult>")
+                } elseif ($path -eq $mixed -and $i % 20 -eq 1) {
+                    $writer.WriteLine("outcome='Failed'><Output><ErrorInfo><Message>Ошибка 世界&#10;password=synthetic-secret</Message><StackTrace>First&#10;&#10;Second&#10;Third</StackTrace></ErrorInfo></Output></UnitTestResult>")
+                } elseif ($path -eq $mixed -and $i % 20 -eq 2) {
+                    $writer.WriteLine("outcome='NotExecuted'/>")
+                } else {
+                    $writer.WriteLine("outcome='Passed'/>")
+                }
+            }
+            if ($path -eq $mixed) {
+                $writer.Write("</Results><ResultSummary outcome='Failed'><Counters total='10000' passed='9000' failed='500' notExecuted='500'/>")
+            } else {
+                $writer.Write("</Results><ResultSummary outcome='Completed'><Counters total='$count' passed='$count' failed='0' notExecuted='0'/>")
+            }
+            $writer.WriteLine('</ResultSummary></TestRun>')
+        } finally { $writer.Dispose() }
+    }
+    $workloads += @(
+        @{ name='reader100000'; arguments=@('-Path',$flat,'-Json') },
+        @{ name='readerExpanded100000'; arguments=@('-Path',$expanded,'-Json') },
+        @{ name='readerMixed10000'; expectedExit=1; arguments=@('-Path',$mixed,'-Json') },
+        @{ name='readerSlow100000'; arguments=@('-Path',$flat,'-Mode','Slow','-Top','20','-Json') },
+        @{ name='readerSlowFiltered100000'; arguments=@('-Path',$flat,'-Mode','Slow','-Test','SelectedGroup','-Top','20','-Json') },
+        @{ name='readerDetail10000'; expectedExit=1; arguments=@('-Path',$mixed,'-Mode','Detail','-Test','Synthetic','-Top','100','-StackLines','3','-Json') }
+    )
+}
+foreach ($workload in $workloads) {
     $samples = @{ reference=[Collections.Generic.List[object]]::new(); candidate=[Collections.Generic.List[object]]::new() }
-    $null = Sample $ReferenceTool $workload.arguments
-    $null = Sample $CandidateTool $workload.arguments
+    $expectedExit = [int]$workload.expectedExit
+    $referenceText = Sample $ReferenceTool $workload.arguments $expectedExit -ReturnText
+    $candidateText = Sample $CandidateTool $workload.arguments $expectedExit -ReturnText
+    if ($ReaderScenarios -and $workload.name.StartsWith('reader')) {
+        if (![string]::Equals($referenceText, $candidateText, [StringComparison]::Ordinal) -or $candidateText.Contains('synthetic-secret')) {
+            throw "Reader output mismatch or leaked diagnostic in $($workload.name)"
+        }
+    }
     foreach ($i in 1..$Repetitions) {
         # Alternate order to reduce systematic ordering bias.
         $order = if ($i % 2) { @('reference','candidate') } else { @('candidate','reference') }
         foreach ($variant in $order) {
             $tool = if ($variant -eq 'reference') { $ReferenceTool } else { $CandidateTool }
-            $samples[$variant].Add((Sample $tool $workload.arguments))
+            $samples[$variant].Add((Sample $tool $workload.arguments $expectedExit))
         }
     }
     foreach ($variant in @('reference','candidate')) {
@@ -89,6 +138,10 @@ $payload = @{
 }
 if ($AgentScenarios) {
     $payload.agent = & (Join-Path $PSScriptRoot 'agent-benchmark.ps1') -Tool $CandidateTool -Root $root -Repetitions $Repetitions
+}
+if ($ReaderScenarios) {
+    $payload.readerBytes = @{ flat=(Get-Item $flat).Length; expanded=(Get-Item $expanded).Length; mixed=(Get-Item $mixed).Length }
+    $payload.firstVariant = 'reference'
 }
 $outputPath = [IO.Path]::GetFullPath($OutputFile)
 [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($outputPath))

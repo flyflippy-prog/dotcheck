@@ -199,7 +199,15 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
         return new(p, exit, reports, _rows, _firstErrorPath);
     }
 
-    private static bool Is(string? s, params string[] values) => values.Contains(s, StringComparer.OrdinalIgnoreCase);
+    private static bool Is(string? value, params ReadOnlySpan<string> values)
+    {
+        foreach (string candidate in values)
+        {
+            if (string.Equals(value, candidate, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
 
     private static long Counter(XmlReader x, string key, bool optional = false)
     {
@@ -274,7 +282,6 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
                 else if (section == "Results" && x is { LocalName: "UnitTestResult", Depth: 2 })
                 {
                     string name = x.GetAttribute("testName") ?? "", outcome = x.GetAttribute("outcome") ?? "";
-                    bool hasDuration = TimeSpan.TryParse(x.GetAttribute("duration"), CultureInfo.InvariantCulture, out var duration) && duration >= TimeSpan.Zero;
                     total++;
                     if (Is(outcome, "Passed"))
                     {
@@ -294,6 +301,9 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
                     }
 
                     bool matches = name.Contains(_test, StringComparison.OrdinalIgnoreCase);
+                    TimeSpan duration = default;
+                    bool hasDuration = Mode == "slow" && matches &&
+                        TimeSpan.TryParse(x.GetAttribute("duration"), CultureInfo.InvariantCulture, out duration) && duration >= TimeSpan.Zero;
                     if (Mode == "slow" && matches && !hasDuration)
                     {
                         _unranked++;
@@ -328,7 +338,10 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
                     }
                     bool displayDetails = retain && (Mode == "detail" || Mode == "failed" && includeFailureMessages);
                     var diagnostic = displayDetails ? row : failure;
-                    Details(x, diagnostic, diagnostic != null);
+                    if (!x.IsEmptyElement)
+                    {
+                        Details(x, diagnostic, diagnostic != null);
+                    }
                     if (captureFailure)
                     {
                         if (Equals(failure!["test"], name) && name.Length > 0)
@@ -512,15 +525,21 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
             {
                 bool stack = sub.LocalName == "StackTrace";
                 var text = Text(sub);
-                string[] lines = text.Value.Split('\n').Where(l => !string.IsNullOrWhiteSpace(l)).ToArray();
-                string value = stack ? string.Join(" | ", lines.Take(_stackLines)) : text.Value;
+                string value = text.Value;
+                bool stackTruncated = false;
+                if (stack)
+                {
+                    string[] lines = value.Split('\n').Where(line => !string.IsNullOrWhiteSpace(line)).ToArray();
+                    value = string.Join(" | ", lines.Take(_stackLines));
+                    stackTruncated = lines.Length > _stackLines;
+                }
                 string safe = SafeText((value, text.Cut));
                 if (safe != "")
                 {
                     row![stack ? "stack" : "message"] = safe;
                 }
 
-                if (text.Cut || value.Length > _maxChars || stack && lines.Length > _stackLines)
+                if (text.Cut || value.Length > _maxChars || stackTruncated)
                 {
                     row!["truncated"] = true;
                 }

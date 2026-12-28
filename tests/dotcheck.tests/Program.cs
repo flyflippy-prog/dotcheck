@@ -225,6 +225,75 @@ using (var nativeText = new StreamReader(new MemoryStream(System.Text.Encoding.U
 }
 Check(!capture.Limit && capture.Reports.Count == 1 && capture.WarningCount == 1, "duplicate report announcements and diagnostics do not consume distinct limits");
 
+string readerPath = Path.Combine(root, "reader.trx");
+ReportResult InspectRows(string rows, string counters, params string[] args)
+{
+    File.WriteAllText(readerPath, $"<TestRun><Results>{rows}</Results><ResultSummary outcome='Completed'><Counters {counters}/></ResultSummary></TestRun>");
+    return new ReportReader(Opt(["-Path", readerPath, .. args])).Read();
+}
+
+const string onePass = "total='1' passed='1' failed='0' notExecuted='0'";
+const string passStart = "<UnitTestResult testName='Case' outcome='pAsSeD' duration='00:00:01'";
+foreach (string mode in new[] { "Summary", "Detail", "Slow" })
+{
+    string[] options = mode == "Detail" ? ["-Mode", mode, "-Test", "Case"] : ["-Mode", mode];
+    var empty = InspectRows(passStart + "/>", onePass, options);
+    var expanded = InspectRows(passStart + "></UnitTestResult>", onePass, options);
+    Check(empty.Exit == 0 && Output.Json(empty.Payload) == Output.Json(expanded.Payload), "empty result equivalence " + mode);
+}
+string alternating = string.Concat(Enumerable.Range(1, 4).Select(i =>
+    $"<UnitTestResult testName='Case{i}' outcome='Passed'" +
+    (i % 2 == 1 ? "/>" : "><Output><StdOut>hidden-output</StdOut></Output></UnitTestResult>")));
+var sequence = InspectRows(alternating, "total='4' passed='4' failed='0' notExecuted='0'", "-Mode", "Detail", "-Test", "Case");
+Check(sequence.Exit == 0 && sequence.Items.Select(row => (string)row["test"]!).SequenceEqual(["Case1", "Case2", "Case3", "Case4"]) &&
+    !Output.Json(sequence.Payload).Contains("hidden-output"), "alternating empty and expanded results");
+var nested = InspectRows(passStart + "/>" + passStart + "><InnerResults/></UnitTestResult>",
+    "total='2' passed='2' failed='0' notExecuted='0'", "-Top", "1");
+Check(nested.Exit == 2 && Output.Json(nested.Payload).Contains("unsupported_hierarchy"), "hierarchy after empty result");
+
+string durations = string.Concat(new[] { "00:00:01.250", null, "invalid", "-00:00:01", "00:00:00" }.Select((time, i) =>
+    $"<UnitTestResult testName='Duration{i}' outcome='Passed'" + (time == null ? "/>" : $" duration='{time}'/>")));
+const string fivePass = "total='5' passed='5' failed='0' notExecuted='0'";
+Check(InspectRows(durations, fivePass).Exit == 0, "invalid durations do not affect summary");
+var timed = InspectRows(durations, fivePass, "-Mode", "Slow");
+Check(timed.Exit == 0 && (long)timed.Payload["unranked"]! == 3 && (long)timed.Payload["omitted"]! == 0 &&
+    timed.Items.Select(row => (double)row["seconds"]!).SequenceEqual([1.25, 0.0]), "invalid and zero durations");
+var filtered = InspectRows(durations.Replace("Duration3", "Other"), fivePass, "-Mode", "Slow", "-Test", "Duration", "-Top", "1");
+Check(filtered.Exit == 0 && (long)filtered.Payload["unranked"]! == 2 && (long)filtered.Payload["omitted"]! == 1 &&
+    Equals(filtered.Items.Single()["test"], "Duration0"), "filtered slow counts");
+
+const string oneFailure = "total='1' passed='0' failed='1' notExecuted='0'";
+foreach (string outcome in new[] { "FAILED", "error", "TIMEOUT", "aborted" })
+{
+    var failure = InspectRows($"<UnitTestResult testName='Example' outcome='{outcome}'/>", oneFailure, "-Mode", "Failed");
+    Check(failure.Exit == 1 && failure.Items.Count == 1, "failure classification " + outcome);
+}
+foreach (string outcome in new[] { "SKIPPED", "notexecuted" })
+{
+    var skip = InspectRows($"<UnitTestResult testName='Example' outcome='{outcome}'/>",
+        "total='1' passed='0' failed='0' notExecuted='1'", "-Mode", "Skipped");
+    Check(skip.Exit == 0 && skip.Items.Count == 1, "skip classification " + outcome);
+}
+Check(InspectRows("<UnitTestResult outcome='Unknown'/>", "total='1' passed='0' failed='0' notExecuted='0'").Exit == 1, "unknown outcome fails");
+
+Dictionary<string, object?> InspectMessage(string message, int stackLines)
+{
+    var detail = InspectRows($"<UnitTestResult testName='Example' outcome='Failed'><Output><ErrorInfo><Message>{message}</Message>" +
+        "<StackTrace>First\n\nSecond\nThird</StackTrace></ErrorInfo></Output></UnitTestResult>",
+        oneFailure, "-Mode", "Detail", "-Test", "Example", "-StackLines", stackLines.ToString());
+    Check(detail.Exit == 1, "message preserves failure");
+    return detail.Items.Single();
+}
+var plain = InspectMessage("First line\nSecond line\n\nThird line", 0);
+Check(Equals(plain["message"], "First line Second line Third line") && !plain.ContainsKey("stack") && !plain.ContainsKey("truncated"), "plain message");
+var limited = InspectMessage("Assertion failed", 2);
+Check(Equals(limited["stack"], "First | Second") && Equals(limited["truncated"], true), "stack line limit");
+var complete = InspectMessage("Привет 世界 🚀\npassword=synthetic-secret", 3);
+Check(Equals(complete["stack"], "First | Second | Third") && !complete.ContainsKey("truncated") &&
+    Equals(complete["message"], "Привет 世界 🚀 password=[redacted]"), "unicode redaction and complete stack");
+var oversized = InspectMessage(new string('A', 20000) + " password=synthetic-secret", 0);
+Check(Equals(oversized["message"], "[diagnostic omitted: oversized input]") && Equals(oversized["truncated"], true), "oversized message");
+
 string ranked = Path.Combine(root, "ranked.trx");
 File.WriteAllText(ranked, "<TestRun><Results>" + string.Concat(new[] { 1, 4, 4, 2, 3 }.Select((seconds, index) =>
     $"<UnitTestResult testName='Rank{index}' outcome='Passed' duration='00:00:0{seconds}'/>")) +
