@@ -137,6 +137,10 @@ open submission of the same version, is skipped; a competing package update
 stops the run for inspection. Do not retry blindly after an ambiguous failure.
 Overlapping releases may require a manual retry for the latest stable version.
 
+Before submitting, the workflow fast-forwards `flyflippy-prog/winget-pkgs`
+master from Microsoft when the fork is behind. It stops if the fork has
+independent commits. Dry runs and skipped submissions leave the fork untouched.
+
 This automatically opens a normal PR, not a catalog publication. Microsoft
 must still validate, approve, merge and index it. Keep the token valid and
 review failures in Actions. The release is not rolled back if submission fails.
