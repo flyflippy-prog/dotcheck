@@ -2,6 +2,14 @@
 
 This changelog records user-facing changes and compatibility notes for dotcheck.
 
+## 1.3.5
+
+### Changed
+
+- Speed up TRX inspection by parsing durations only for matching Slow results,
+  skipping subtree readers for self-closing results, avoiding temporary arrays
+  in outcome checks and splitting diagnostic lines only for stack traces.
+
 ## 1.3.4
 
 ### Added

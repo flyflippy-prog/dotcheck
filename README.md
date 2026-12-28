@@ -176,7 +176,7 @@ and [CI examples](docs/usage.md#use-results-in-ci-and-scripts).
 
 ## Release compatibility
 
-This source tree targets v1.3.4. See the [latest published release](https://github.com/flyflippy-prog/dotcheck/releases/latest) for availability.
+This source tree targets v1.3.5. See the [latest published release](https://github.com/flyflippy-prog/dotcheck/releases/latest) for availability.
 
 From v1.3.3, Bash and other shells can use long aliases such as
 `dotcheck --path results.trx --mode failed --max-output-bytes 4096`.
@@ -264,7 +264,7 @@ checks; the normal published smoke selects its passing test.
 Create a distributable ZIP in a new directory:
 
 ```powershell
-pwsh -NoProfile -File .\scripts\package.ps1 -OutputDirectory artifacts/dotcheck-1.3.4-win-x64
+pwsh -NoProfile -File .\scripts\package.ps1 -OutputDirectory artifacts/dotcheck-1.3.5-win-x64
 ```
 
 The release workflow tests the packaged executable and creates a draft GitHub
@@ -312,7 +312,7 @@ the README at its [release tag](https://github.com/flyflippy-prog/dotcheck/tags)
 ```markdown
 ### dotcheck
 
-These instructions apply to dotcheck v1.3.4.
+These instructions apply to dotcheck v1.3.5.
 
 - Use either PowerShell-style options or POSIX long aliases such as `--max-output-bytes`. Put dotcheck options before `--dotnet-args`.
 

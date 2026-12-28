@@ -8,7 +8,7 @@ verify fixes without mistaking incomplete results for success.
 The skill is instruction-only: no bundled executable scripts, tool installation,
 network calls or MCP server are required by the skill itself. It complements
 repository-specific build/test instructions and other .NET skills. Its
-examples target dotcheck v1.3.4; see [installation](installation.md) for the
+examples target dotcheck v1.3.5; see [installation](installation.md) for the
 separate CLI. Without a supported installation the skill describes a native
 fallback rather than installing software automatically.
 

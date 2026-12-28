@@ -1,8 +1,8 @@
 # Execution and recovery
 
-Examples target dotcheck v1.3.4. Consult the installed version's help and
+Examples target dotcheck v1.3.5. Consult the installed version's help and
 capabilities for older or newer versions. The canonical versioned contract is
-[compatibility.md](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.4/docs/compatibility.md).
+[compatibility.md](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.5/docs/compatibility.md).
 Read network documentation only if access is allowed; the following is sufficient
 for the normal workflow.
 
@@ -21,7 +21,7 @@ for the normal workflow.
   directory. Identify the actual runner and repository entry point before using
   filters or overriding runner selection. Do not force VSTest onto a project
   configured for native MTP. MTP requires its TRX extension and appropriate
-  filter support; the v1.3.4 release tests a specific MTP combination on Windows
+  filter support; the v1.3.5 release tests a specific MTP combination on Windows
   x64 and Ubuntu 26.04 x64, not every MTP setup.
 - Prefer the repository's own verification workflow when it performs additional
   steps or a different test scope. Complement other .NET skills (runner
