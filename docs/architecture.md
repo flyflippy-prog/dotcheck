@@ -14,6 +14,7 @@ project; report and journal inspection do not launch dotnet.
 | RunProvenance.cs | Bounded SDK and Git observations and comparison of known inputs |
 | OwnedProcess.cs, LinuxOwnedProcess.cs | Worker handshake, platform process ownership and shutdown |
 | NativeCapture.cs | Concurrent bounded stdout/stderr capture and compiler diagnostics |
+| RunEvidence.cs | Runner announcements, TRX result-to-assembly links, report-set and path checks |
 | Journal.cs | Paired records, bounded snapshots, legacy reading, report revalidation |
 | Setup.cs | Explicit report cleanup and transactional manual PATH registration |
 | Output.cs | UTF-8 response budget, rendering and diagnostic redaction |

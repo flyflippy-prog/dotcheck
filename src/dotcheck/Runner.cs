@@ -87,6 +87,7 @@ internal static partial class Runner
         int? childExit = null;
         double? nativeSeconds = null;
         Dictionary<string, object?>? provenance = null;
+        string? resultsRoot = o.Get("ResultsDirectory") != "" ? Path.GetFullPath(o.Get("ResultsDirectory")) : null;
         Stopwatch? nativeTimer = null;
         StreamWriter? log = null;
         OwnedProcess? owned = null;
@@ -184,9 +185,21 @@ internal static partial class Runner
 
             if (verb == "test")
             {
-                if (o.Get("ResultsDirectory") != "")
+                if (resultsRoot == null && runner == "MTP")
                 {
-                    Add("--results-directory", Path.GetFullPath(o.Get("ResultsDirectory")));
+                    // Separate runs must not overwrite each other's default MTP report names.
+                    try
+                    {
+                        resultsRoot = Directory.CreateTempSubdirectory("dotcheck-").FullName;
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                    {
+                        throw new CliError("results_directory_unavailable");
+                    }
+                }
+                if (resultsRoot != null)
+                {
+                    Add("--results-directory", resultsRoot);
                 }
 
                 if (runner == "VSTest")
@@ -222,10 +235,10 @@ internal static partial class Runner
                 log = new StreamWriter(new FileStream(Path.GetFullPath(o.Get("LogPath")), FileMode.CreateNew, FileAccess.Write, FileShare.Read), new System.Text.UTF8Encoding(false));
             }
 
-            capture = new(o, log);
+            capture = new(o, log, runner);
             nativeTimer = Stopwatch.StartNew();
             owned = new(psi, cleanupLease, stopRequested.Token);
-            readers = [capture.Read(owned.Process.StandardOutput, cancellation.Token), capture.Read(owned.Process.StandardError, cancellation.Token)];
+            readers = [capture.Read(owned.Process.StandardOutput, cancellation.Token), capture.Read(owned.Process.StandardError, cancellation.Token, announcements: false)];
             int heartbeat = o.Number("HeartbeatSeconds", 0, 0, 86400);
             double next = heartbeat;
             while (!owned.WaitForExit(25))
@@ -324,7 +337,7 @@ internal static partial class Runner
         // Keep the worktree lock through report inspection and journal finalization.
         using var heldLock = workLock;
         timer.Stop();
-        capture ??= new(o, null);
+        capture ??= new(o, null, runner);
         if (capture.Limit && condition == "")
         {
             condition = capture.LimitCondition;
@@ -360,47 +373,75 @@ internal static partial class Runner
         var reportErrors = new List<string>();
         List<Dictionary<string, object?>>? reportIssues = null;
         int reportExit = 0;
+        string? setFailure = null;
         if (verb == "test")
         {
             try
             {
-                if (capture.Reports.Count > 0)
+                // Only reports announced by this run are evidence; no directory is scanned for candidates.
+                paths = capture.Reports.ToArray();
+                bool outside = resultsRoot != null && paths.Any(path => !ReportSet.Contains(resultsRoot, path));
+                if (outside)
                 {
-                    paths = capture.Reports.Select(Path.GetFullPath).ToArray();
-                }
-                else
-                {
-                    string dir = o.Get("ResultsDirectory");
-                    if (dir == "" && Path.GetExtension(project).Equals(".csproj", StringComparison.OrdinalIgnoreCase) && runner == "VSTest")
-                    {
-                        dir = Path.Combine(Path.GetDirectoryName(project)!, "TestResults");
-                    }
-
-                    if (dir != "" && Directory.Exists(dir))
-                    {
-                        paths = Directory.EnumerateFiles(dir, "*.trx").Where(p => File.GetLastWriteTimeUtc(p) >= started.UtcDateTime).Take(o.MaxFiles + 1).Select(Path.GetFullPath).ToArray();
-                    }
+                    paths = paths.Where(path => ReportSet.Contains(resultsRoot!, path)).ToArray();
                 }
                 if (paths.Length > o.MaxFiles)
                 {
                     reportErrors.Add("too_many_reports");
                     paths = [];
+                    reportExit = 2;
                 }
-                if (paths.Length == 0)
+                var existing = paths.Where(File.Exists).ToArray();
+                // Set errors are kept apart from file errors so that they never replace a native failure.
+                string? setError = outside || capture.Runner.Unverified ? ReportSet.Unverified : null;
+                if (setError != null)
+                {
+                    reportErrors.Add(setError);
+                }
+                if (existing.Length != paths.Length || paths.Length == 0 && setError == null)
                 {
                     reportErrors.Add("missing_trx");
                     reportExit = 2;
                 }
-                else
+                var links = new ReportLinks();
+                if (existing.Length > 0)
                 {
                     string mode = o.Mode.ToLowerInvariant() is "summary" or "errors" or "warnings" ? "Failed" : o.Mode;
-                    reports = new ReportReader(o.Copy(mode, paths, started), true, journalStarted).Read();
-                    reportExit = reports.Exit;
+                    string filter = o.Get("Filter");
+                    bool allowPartial = runner == "VSTest" && filter.Length > 0 && existing.Length > 1;
+                    bool AcceptFilteredEmpty(Report report, string warning)
+                    {
+                        string prefix = $"No test matches the given testcase filter `{filter}` in ";
+                        if (!warning.StartsWith(prefix, StringComparison.Ordinal))
+                            return false;
+                        string module = warning[prefix.Length..];
+                        return capture.Runner.Executions(module) == 1 && links.FilteredModules.Add(module);
+                    }
+                    reports = new ReportReader(o.Copy(mode, existing, started), true, journalStarted, links: links,
+                        acceptFilteredEmpty: allowPartial ? AcceptFilteredEmpty : null).Read();
+                    reportExit = Math.Max(reportExit, reports.Exit);
                     if (reports.Payload.GetValueOrDefault("errors") is List<Dictionary<string, object?>> errors)
                     {
                         reportIssues = errors;
                         reportErrors.AddRange(errors.Select(e => e["error"]!.ToString()!));
                     }
+                }
+                // File errors keep their specific codes; the set is compared only when every report is healthy.
+                if (setError == null && reportExit != 2 && condition == "")
+                {
+                    var counts = new ReportCounts(reports!.Reports.Sum(r => r.Total), reports.Reports.Sum(r => r.Passed),
+                        reports.Reports.Sum(r => r.Failed), reports.Reports.Sum(r => r.Skipped), reports.Reports.Sum(r => r.Other));
+                    setError = ReportSet.Verify(capture.Runner, links, runner == "MTP", counts, nativeExit == 0);
+                    if (setError != null)
+                    {
+                        reportErrors.Add(setError);
+                    }
+                }
+                // A native failure stays the primary cause.
+                if (setError != null && nativeExit == 0)
+                {
+                    reportExit = 2;
+                    setFailure = setError;
                 }
             }
             catch { reportExit = 2; reportErrors.Add("unreadable_report"); }
@@ -452,7 +493,7 @@ internal static partial class Runner
             _ => null
         };
         if (reportEvidence == null && reportExit == 2)
-            reportEvidence = reports?.FirstErrorPath;
+            reportEvidence = reports?.FirstErrorPath ?? (setFailure != null ? validReports.FirstOrDefault()?.Path : null);
         var p = new Dictionary<string, object?>
         {
             ["phase"] = verb == "test" ? "TEST" : "BUILD",
@@ -562,9 +603,10 @@ internal static partial class Runner
         {
             string? fact = outcome switch
             {
-                "report_invalid" => reportIssues?.Count > 0 ? Output.ReportFact(reportIssues[0]) : reportErrors.FirstOrDefault(),
+                "report_invalid" => setFailure == ReportSet.NoTests && o.Get("Filter") != "" ? "no_tests: a module ran zero tests; check -Filter" :
+                    reportIssues?.Count > 0 ? Output.ReportFact(reportIssues[0]) : reportErrors.FirstOrDefault(),
                 "timeout" => $"timeoutSeconds={timeout}",
-                "runner_failed" => condition,
+                "runner_failed" => condition == "results_directory_unavailable" ? "results_directory_unavailable: pass a writable -ResultsDirectory" : condition,
                 "skipped_disallowed" => $"FailOnSkipped rejected {p["skipped"]} skipped result(s)",
                 "build_failed" => capture.Errors.FirstOrDefault()?.GetValueOrDefault("message") as string,
                 "diagnostics_exceeded" => $"warningDiagnostics={capture.WarningCount} threshold={warningThreshold}",

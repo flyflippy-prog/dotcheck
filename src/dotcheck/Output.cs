@@ -109,14 +109,20 @@ internal static partial class Output
             {
                 reason = errors[0]["error"];
             }
-            var compact = new Dictionary<string, object?>
+            var compact = new Dictionary<string, object?>();
+            if (p.GetValueOrDefault("status") is { } status)
+                compact["status"] = status;
+            compact["reason"] = Safe(reason?.ToString() ?? "output_limit", 48);
+            compact["outputTruncated"] = true;
+            compact["hiddenRecords"] = CountRecords(full);
+            // Replay that failed revalidation explains itself with the report error, not the recorded outcome.
+            if (p.GetValueOrDefault("reportVerification") as string == "failed" &&
+                p.GetValueOrDefault("inspection") is Dictionary<string, object?> inspection &&
+                inspection.GetValueOrDefault("errors") is List<Dictionary<string, object?>> { Count: > 0 } replayErrors)
             {
-                ["status"] = p.GetValueOrDefault("status") ?? "pass",
-                ["reason"] = Safe(reason?.ToString() ?? "output_limit", 48),
-                ["outputTruncated"] = true,
-                ["hiddenRecords"] = CountRecords(full)
-            };
-            foreach (string key in new[] { "runId", "exit", "nativeExit", "outcome", "error", "condition", "reportVerification" })
+                compact["error"] = Safe(replayErrors[0]["error"]?.ToString(), 32);
+            }
+            foreach (string key in new[] { "runId", "exit", "nativeExit", "outcome", "error", "condition", "reportVerification", "reportIdentityVerification" })
             {
                 if (p.TryGetValue(key, out var value))
                 {
@@ -134,11 +140,24 @@ internal static partial class Output
                 }
             }
 
+            // Trust information survives any budget; a bare true is only context.
+            if (p.TryGetValue("processTreeCompleted", out var tree) && Flag(tree) != true)
+                compact["processTreeCompleted"] = Flag(tree);
+            if (p.GetValueOrDefault("outcome")?.ToString() == "report_invalid" && p.GetValueOrDefault("fact")?.ToString() is { } primary)
+                compact["fact"] = Safe(primary.Split(' ', ':')[0], 32);
+
             rendered = Render(compact);
+            if (Encoding.UTF8.GetByteCount(rendered) > limit)
+            {
+                foreach (string key in new[] { "fact", "error", "condition", "reason", "runId", "nativeExit" })
+                    compact.Remove(key);
+                rendered = Render(compact);
+            }
             bool TryAdd(string[] keys, object? replacement = null)
             {
                 if (!keys.Any(p.ContainsKey))
                     return true;
+                var previous = new Dictionary<string, object?>(compact);
                 foreach (string key in keys)
                     if (p.TryGetValue(key, out var value))
                         compact[key] = replacement ?? value;
@@ -148,12 +167,16 @@ internal static partial class Output
                     rendered = candidate;
                     return true;
                 }
-                foreach (string key in keys)
-                    compact.Remove(key);
+                compact = previous;
                 return false;
             }
 
-            if (compactRun)
+            if (!compactRun)
+            {
+                TryAdd(["causes"]);
+                TryAdd(["secondaryConditions"]);
+            }
+            else
             {
                 foreach (string key in new[] { "processTreeCompleted", "causes", "secondaryConditions", "warningDiagnostics",
                     "maxWarningDiagnostics", "errorDiagnostics", "total", "passed", "failed", "skipped", "other", "code" })
@@ -180,9 +203,17 @@ internal static partial class Output
         Console.Write(rendered);
     }
 
+    private static bool? Flag(object? value) => value switch
+    {
+        bool flag => flag,
+        JsonElement { ValueKind: JsonValueKind.True } => true,
+        JsonElement { ValueKind: JsonValueKind.False } => false,
+        _ => null
+    };
+
     internal static string CompactText(Dictionary<string, object?> result)
     {
-        string status = result["status"]?.ToString()?.ToUpperInvariant() ?? "";
+        string status = result.GetValueOrDefault("status")?.ToString()?.ToUpperInvariant() ?? "";
         var parts = new List<string> { status };
         if (!result.ContainsKey("outputTruncated"))
             parts.Add(result["outcome"]?.ToString() ?? "");
@@ -212,13 +243,16 @@ internal static partial class Output
         }
 
         Copy("status", "outcome", "exit");
+        // An unconfirmed tree of a failed execution is part of the verdict, including an unknown (null) state.
+        bool unconfirmedTree = full.TryGetValue("processTreeCompleted", out var tree) &&
+            (tree is false || tree == null && full.ContainsKey("condition"));
         if (full.GetValueOrDefault("outcome") is not string outcome)
             return full;
         var causes = full.GetValueOrDefault("causes") as string[] ?? [];
         bool HasCause(string reason) => outcome == reason || causes.Contains(reason);
         if (causes.Length > 1 || (causes.Length == 1 && causes[0] != outcome))
             Copy("causes");
-        if (HasCause("timeout") || full.GetValueOrDefault("processTreeCompleted") is false)
+        if (HasCause("timeout") || unconfirmedTree)
             Copy("processTreeCompleted");
         Copy("condition", "secondaryConditions");
         if (HasCause("diagnostics_exceeded"))
@@ -309,7 +343,11 @@ internal static partial class Output
     {
         if (p.ContainsKey("outputTruncated"))
         {
-            write(p["status"]!.ToString()!.ToUpperInvariant() + " " + Fields(p, "reason", "runId", "exit", "nativeExit", "condition", "reportVerification", "outputTruncated", "hiddenRecords", "code", "location"));
+            string trust = p.TryGetValue("processTreeCompleted", out var tree) ? $" processTreeCompleted={Display(tree)}" : "";
+            foreach (string key in new[] { "causes", "secondaryConditions" })
+                if (p.GetValueOrDefault(key) is { } list)
+                    trust += $" {key}={Display(list)}";
+            write((p.GetValueOrDefault("status")?.ToString()?.ToUpperInvariant() ?? "OUTPUT") + " " + Fields(p, "reason", "runId", "exit", "nativeExit", "error", "condition", "reportVerification", "reportIdentityVerification", "outputTruncated", "hiddenRecords", "code", "location") + trust);
             if (p.TryGetValue("fact", out var fact))
                 write($"fact={fact}");
             if (p.TryGetValue("message", out var message))
@@ -350,7 +388,9 @@ internal static partial class Output
         }
         if (p.ContainsKey("reportVerification"))
         {
-            write($"RUN {status} id={p["runId"]} outcome={p["outcome"]} " + Fields(p, "reportVerification", "reportIdentityVerification", "exit", "condition"));
+            string tree = p.TryGetValue("processTreeCompleted", out var state) && Flag(state) != true
+                ? $" processTreeCompleted={Display(state)}" : "";
+            write($"RUN {status} id={p["runId"]} outcome={p["outcome"]} " + Fields(p, "reportVerification", "reportIdentityVerification", "exit", "condition") + tree);
         }
         else if (p.TryGetValue("phase", out var value2))
         {
@@ -402,6 +442,13 @@ internal static partial class Output
             write("No matching compiler diagnostics retained; this does not establish zero warnings/errors.");
         }
     }
+
+    private static string Display(object? value) => Flag(value) switch
+    {
+        true => "true",
+        false => "false",
+        _ => value is string[] entries ? string.Join(',', entries) : value?.ToString() is { Length: > 0 } text ? text : "null"
+    };
 
     private static string Fields(Dictionary<string, object?> p, params string[] keys) => string.Join(' ', keys.Where(p.ContainsKey).Select(k => $"{k}={p[k]}"));
 

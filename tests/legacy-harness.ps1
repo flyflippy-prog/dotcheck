@@ -106,7 +106,9 @@ class Program {
   var directory=Path.Combine(Environment.CurrentDirectory,"TestResults");Directory.CreateDirectory(directory);
   var path=Path.Combine(directory,Guid.NewGuid()+".trx");
   var extra=host?"<RunInfos><RunInfo outcome='Error'><Text>synthetic host failure</Text></RunInfo></RunInfos>":"";
-  File.WriteAllText(path,$"<TestRun><Times start='{now}' finish='{now}'/><Results><UnitTestResult testName='Synthetic.Runner' outcome='{(fail?"Failed":"Passed")}' duration='00:00:00.010'/></Results><ResultSummary outcome='{(aborted?"Aborted":fail||host?"Failed":"Completed")}'><Counters total='1' passed='{(fail?0:1)}' failed='{(fail?1:0)}' notExecuted='0'/>{extra}</ResultSummary></TestRun>");
+  var module=Path.Combine(Environment.CurrentDirectory,"Synthetic.dll");var id=Guid.NewGuid();
+  File.WriteAllText(path,$"<TestRun><Times start='{now}' finish='{now}'/><Results><UnitTestResult testId='{id}' testName='Synthetic.Runner' outcome='{(fail?"Failed":"Passed")}' duration='00:00:00.010'/></Results><TestDefinitions><UnitTest name='Synthetic.Runner' storage='{module.ToLowerInvariant()}' id='{id}'/></TestDefinitions><ResultSummary outcome='{(aborted?"Aborted":fail||host?"Failed":"Completed")}'><Counters total='1' passed='{(fail?0:1)}' failed='{(fail?1:0)}' notExecuted='0'/>{extra}</ResultSummary></TestRun>");
+  Console.WriteLine($"Test run for {module} (.NETCoreApp,Version=v11.0)");
   Console.WriteLine("Results File: "+path);return fail||host||aborted?1:0;
  }
 }

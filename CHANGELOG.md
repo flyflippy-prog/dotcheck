@@ -2,6 +2,27 @@
 
 This changelog records user-facing changes and compatibility notes for dotcheck.
 
+## Unreleased
+
+### Fixed
+
+- `-Run` no longer accepts TRX found by timestamp in a results directory, a
+  report set missing started modules, a second VSTest report without a second
+  execution, or an MTP summary that is cut or differs from the reports. New
+  codes: `report_set_incomplete`, `report_set_unverified`.
+- MTP runs without `-ResultsDirectory` find their reports.
+- Bounded output keeps `reportIdentityVerification` and an unconfirmed
+  `processTreeCompleted`.
+
+### Compatibility
+
+- MTP without `-ResultsDirectory` writes to a new temporary directory per run.
+- VSTest accepts a partial filter when each empty report confirms the filter
+  matched no tests in its module and another report contains results.
+  An empty selection or empty MTP module still fails with `no_tests`.
+  Retried MTP tests that recover can report
+  `report_set_incomplete`.
+
 ## 1.3.5
 
 ### Changed
