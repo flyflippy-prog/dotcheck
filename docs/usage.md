@@ -1,6 +1,6 @@
 # Using dotcheck
 
-Examples target v1.3.5 unless a version is explicitly pinned. For earlier releases,
+Examples target v1.4.0 unless a version is explicitly pinned. For earlier releases,
 see the [v1.3.3 usage guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.3/docs/usage.md), [v1.3.0 usage guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.0/docs/usage.md), [v1.2.0 usage guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.2.0/docs/usage.md), [v1.1.0 usage guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.1.0/docs/usage.md)
 or [v1.0.0 usage guide](https://github.com/flyflippy-prog/dotcheck/blob/v1.0.0/docs/usage.md).
 
@@ -153,6 +153,22 @@ necessarily shorter than text. See the [complete AGENTS.md section](../README.md
 for reusable instructions.
 
 ## Use results in CI and scripts
+
+A plain `dotcheck -Run -Project <tests.csproj>` needs no extra setup. It reads
+only the reports that run announced and checks that they cover the modules the
+runner started. If they cannot be matched, the run fails with a short reason:
+`missing_trx`, `report_set_incomplete`, `report_set_unverified` or `no_tests`
+(see [run evidence](compatibility.md#run-evidence)). VSTest can run a filter
+across a solution when some modules have no matches. Each empty TRX must
+confirm that filter and module, and the selection must contain results.
+With MTP, a solution
+filter that leaves a test module empty reports `no_tests`; run the matching
+project instead.
+
+MTP runs without `-ResultsDirectory` write to a new system temporary
+directory, listed in `reports`; copy them or pass a directory if they must
+outlive temporary storage. When several processes may write the same test
+assembly, give each its own results directory.
 
 Use a separate results directory for each run and preserve the exit code before
 parsing or processing output. This example creates a new directory and returns

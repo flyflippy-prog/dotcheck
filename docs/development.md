@@ -14,7 +14,7 @@ pwsh -NoProfile -File .\scripts\verify.ps1
 
 Verification builds projects sequentially, checks formatting, runs the behavioral
 executable, publishes a fresh binary, and runs compatibility, differential,
-process, contract, VSTest, cleanup, and cancellation tests. The main behavioral
+process, contract, run-evidence, VSTest, cleanup, and cancellation tests. The main behavioral
 project is a console application; `dotnet test` does not execute it.
 
 File-symlink tests require Developer Mode or suitable privileges. A blocked local
@@ -77,6 +77,11 @@ dotnet build dotcheck.slnx -c Release -m:1 /nodeReuse:false
 pwsh -NoProfile -File .\tests\published-smoke.ps1 -Tool '<published-dotcheck.exe>'
 pwsh -NoProfile -File .\tests\mtp-smoke.ps1 -Tool '<published-dotcheck.exe>'
 ```
+
+`tests/runner-smoke.ps1 -Tool <dotcheck>` runs real VSTest and MTP acceptance
+(multi-targeting, fixed report names, MTP collisions, filters and concurrent
+report replacement) over synthetic projects. It needs the checkout SDK and,
+for the SDK 10 cases, `-Sdk10 <installed version>`.
 
 Use matching outputs when passing NoBuild/NoRestore. Reuse saved TRX for diagnostic
 inspection. Keep raw logs, journals, and machine-specific evidence out of commits.

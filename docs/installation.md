@@ -7,13 +7,13 @@ Artifact Attestations (SLSA build provenance) for both archives and their SHA-25
 files. Older releases, including v1.3.3, do not have these attestations.
 
 Download the archive for your platform and use a current, authenticated
-[GitHub CLI](https://cli.github.com/) to verify it. For v1.3.5 on Linux:
+[GitHub CLI](https://cli.github.com/) to verify it. For v1.4.0 on Linux:
 
 ```bash
-gh attestation verify dotcheck-1.3.5-linux-x64.tar.gz --repo flyflippy-prog/dotcheck --signer-workflow flyflippy-prog/dotcheck/.github/workflows/release.yml --source-ref refs/tags/v1.3.5 --deny-self-hosted-runners
+gh attestation verify dotcheck-1.4.0-linux-x64.tar.gz --repo flyflippy-prog/dotcheck --signer-workflow flyflippy-prog/dotcheck/.github/workflows/release.yml --source-ref refs/tags/v1.4.0 --deny-self-hosted-runners
 ```
 
-On Windows use the same command with `dotcheck-1.3.5-win-x64.zip`. For a
+On Windows use the same command with `dotcheck-1.4.0-win-x64.zip`. For a
 later release, use its exact version in both the filename and source ref. You can
 also verify the corresponding `.sha256` file the same way. To require a
 specific source commit, add `--source-digest <commit-sha>`. Do not execute a
@@ -76,7 +76,7 @@ agents, use `mise exec -- dotcheck` to avoid requiring interactive activation.
 For a project-specific pinned version, run from the project directory:
 
 ```bash
-mise use github:flyflippy-prog/dotcheck@1.3.5
+mise use github:flyflippy-prog/dotcheck@1.4.0
 mise exec -- dotcheck --version
 ```
 
@@ -136,17 +136,17 @@ serialize access externally if containers share them.
 
 ## Windows x64 ZIP
 
-This guide targets v1.3.5. Before publication, use the [latest published release](https://github.com/flyflippy-prog/dotcheck/releases/latest) and its matching guide.
+This guide targets v1.4.0. Before publication, use the [latest published release](https://github.com/flyflippy-prog/dotcheck/releases/latest) and its matching guide.
 
-Download the [Windows x64 ZIP](https://github.com/flyflippy-prog/dotcheck/releases/download/v1.3.5/dotcheck-1.3.5-win-x64.zip) and [SHA-256 file](https://github.com/flyflippy-prog/dotcheck/releases/download/v1.3.5/dotcheck-1.3.5-win-x64.zip.sha256) for v1.3.5 into a new directory. In that directory:
+Download the [Windows x64 ZIP](https://github.com/flyflippy-prog/dotcheck/releases/download/v1.4.0/dotcheck-1.4.0-win-x64.zip) and [SHA-256 file](https://github.com/flyflippy-prog/dotcheck/releases/download/v1.4.0/dotcheck-1.4.0-win-x64.zip.sha256) for v1.4.0 into a new directory. In that directory:
 
 ```powershell
-$zip = '.\dotcheck-1.3.5-win-x64.zip'
+$zip = '.\dotcheck-1.4.0-win-x64.zip'
 $expected = ((Get-Content -LiteralPath "$zip.sha256" -Raw).Trim() -split '\s+')[0]
 if ($expected -notmatch '^[0-9a-fA-F]{64}$' -or (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw 'ZIP checksum mismatch' }
-if (Test-Path '.\dotcheck-1.3.5-win-x64') { throw 'Choose a new extraction directory' }
+if (Test-Path '.\dotcheck-1.4.0-win-x64') { throw 'Choose a new extraction directory' }
 Expand-Archive -LiteralPath $zip -DestinationPath .
-$dc = (Resolve-Path '.\dotcheck-1.3.5-win-x64\dotcheck.exe').Path
+$dc = (Resolve-Path '.\dotcheck-1.4.0-win-x64\dotcheck.exe').Path
 & $dc --version -Json
 ```
 
@@ -162,8 +162,8 @@ see the [original installation guide](https://github.com/flyflippy-prog/dotcheck
 Run the executable by its full path, or register the directory for the current user:
 
 ```powershell
-& 'C:\tools\dotcheck\dotcheck-1.3.5-win-x64\dotcheck.exe' -Help
-& 'C:\tools\dotcheck\dotcheck-1.3.5-win-x64\dotcheck.exe' -Install
+& 'C:\tools\dotcheck\dotcheck-1.4.0-win-x64\dotcheck.exe' -Help
+& 'C:\tools\dotcheck\dotcheck-1.4.0-win-x64\dotcheck.exe' -Install
 ```
 
 `-Install` registers the current executable's directory in User PATH and records
@@ -195,7 +195,7 @@ and directory for rollback. Never mix manual registration with a package manager
 For a manually registered copy:
 
 ```powershell
-& 'C:\tools\dotcheck\dotcheck-1.3.5-win-x64\dotcheck.exe' -Uninstall
+& 'C:\tools\dotcheck\dotcheck-1.4.0-win-x64\dotcheck.exe' -Uninstall
 ```
 
 This removes owned registration, not files. Stop active runs before removing the

@@ -495,8 +495,26 @@ internal static class Journal
             if (reports.Length > 0)
             {
                 var expected = saved["reportIdentities"] as JsonArray;
+                // The journal filter may be redacted. Only reuse a filtered empty report at its original digest.
+                Dictionary<string, string>? recordedHashes = null;
+                bool RecordedEmpty(Report report, string _)
+                {
+                    if (recordedHashes == null)
+                    {
+                        recordedHashes = new(FilePaths.Comparer);
+                        foreach (var entry in expected!)
+                        {
+                            if (entry is JsonObject identity && Number(identity["reportIndex"], out long index) &&
+                                index >= 0 && index < reports.Length && Text(identity, "sha256") is { } hash)
+                                recordedHashes.TryAdd(reports[index], hash);
+                        }
+                    }
+                    return report.Sha256 != null && report.Sha256.Equals(recordedHashes.GetValueOrDefault(report.Path), StringComparison.OrdinalIgnoreCase);
+                }
+                bool filtered = expected != null && reports.Length > 1 && Text(run.Start, "runner") == "VSTest" &&
+                    !string.IsNullOrEmpty(Text(run.Start, "filter"));
                 var result = new ReportReader(o.Copy(mode is "errors" or "warnings" ? "Summary" : o.Mode, reports, Time(run.Start["startedUtc"])),
-                    identify: expected != null, journalPaths: true).Read();
+                    identify: expected != null, journalPaths: true, acceptFilteredEmpty: filtered ? RecordedEmpty : null).Read();
                 if (expected != null)
                 {
                     p["reportIdentityVerification"] = VerifyIdentities(expected, reports, result.Reports);

@@ -1,6 +1,6 @@
 # dotcheck compatibility contract
 
-This contract describes v1.3.5. For older installations use the [v1.3.3 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.3/docs/compatibility.md), [v1.3.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.0/docs/compatibility.md), [v1.2.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.2.0/docs/compatibility.md), [v1.1.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.1.0/docs/compatibility.md)
+This contract describes v1.4.0. For older installations use the [v1.3.3 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.3/docs/compatibility.md), [v1.3.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.0/docs/compatibility.md), [v1.2.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.2.0/docs/compatibility.md), [v1.1.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.1.0/docs/compatibility.md)
 or the [v1.0.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.0.0/docs/compatibility.md). New options and fields are not a promise of availability
 in earlier releases.
 
@@ -38,7 +38,66 @@ the limit. The limit affects stdout only and preserves the exit code.
 Compact responses prioritize process state, causes, diagnostic counts, counter
 differences and compiler location before long messages. Compiler locations
 retain their directories where possible. A diagnostic row whose full contents
-were omitted counts as hidden even if some of its fields fit.
+were omitted counts as hidden even if some of its fields fit. A truncated
+response keeps the verdict and exit, `reportVerification`, a computed
+`reportIdentityVerification`, `processTreeCompleted` when it is false or null,
+and the primary report code. These survive the 1024-byte minimum. A truncated
+response of a payload without a status (help or version) has no status.
+
+## Run evidence
+
+`-Run` reads only the TRX files announced by its own process output; it never
+picks files from a directory by timestamp. Freshness checks still apply.
+
+- VSTest: paths from `Results File:` lines, modules from
+  `Test run for <dll> (.NET…,Version=v…)` lines on stdout. Such a line in an
+  unknown form leaves the set unverified. Each such line counts as one
+  execution of its module; a repeated `Results File:` path counts once.
+- MTP: the artifact list of the last `Test run summary:` block, modules from
+  `Running tests from` lines. The block needs a known result line and the
+  `total`, `failed`, `succeeded` and `skipped` counters, ended by `duration`.
+  A cut, damaged or retried (`total: 2 (+1 retried)`) summary is not replaced
+  by an earlier one.
+
+Announced files must stay inside an explicit or automatic results directory
+without crossing a link below it. A directory is not accepted as a report.
+With native exit 0, executed tests are linked through
+`UnitTestResult@testId`, `UnitTest@id` and `storage`, and the resulting
+assemblies must match the observed modules. For VSTest, the number of reports
+containing tests of a module must equal the number of its executions: fewer is
+incomplete and more is unverified. A filtered VSTest run can include an empty
+TRX when its single warning explicitly identifies the requested filter and
+a module started exactly once, with results in another report. Replay requires
+the recorded digest for each such empty file. The order of
+lines from parallel modules does not matter. For MTP, the summary counters
+must equal the sums of the report counters. `Passed!` allows no failed test,
+`Zero tests ran` allows no failed or succeeded test (SDK 10 prints it for an
+all-skipped run), and a `Failed!` or minimum-test-policy result contradicts a
+zero native exit. Failures use the existing `reportErrors` and `fact` fields
+with exit 2 and `outcome=report_invalid`:
+
+| Code | Meaning |
+|---|---|
+| `missing_trx` | No announced report, or an announced report is missing |
+| `report_set_incomplete` | Modules, executions or totals contradict the reports |
+| `report_set_unverified` | The set cannot be checked: a clipped or unfinished announcement, no module or `storage`, an ambiguous case-only match, a path outside the results directory, or a safety limit |
+| `no_tests` | Empty selection, unexplained empty report, or an explicitly empty MTP module |
+
+A native nonzero exit, timeout, cancellation and ownership failures keep their
+existing priority. With them, a set code is listed in `reportErrors` without
+changing `outcome` or `fact`. Report-file errors keep their specific codes. The
+set check does not apply to `-Path` or journal replay; replay preserves the
+recorded failure. Link limits are 1,000,000 distinct test ids per report,
+16 MiB of non-GUID ids, 4096 modules, and 1,048,576 characters of distinct
+`storage` values kept for the whole run.
+
+Process output is not authenticated. In a shared results directory, another
+process writing the same assembly with the same number of tests and a
+different filter cannot be detected; give concurrent writers separate
+directories. Verified formats are VSTest with MSTest, xUnit and NUnit
+adapters and MTP with MSTest.Sdk 4.5.3 on SDK 10.0.405 and 11.0.101.
+Executed tests whose definitions carry no `storage` make the run report
+`report_set_unverified`.
 
 Reader exits are 0/1/2 for healthy/failure/invalid. Missing or invalid reports,
 aborted runs, and run-level errors cannot establish success. Timeout,
@@ -70,6 +129,13 @@ extension 2.5.3). It checks passing, failing and unmatched filters and rejects
 replay of a recorded success whose TRX has been removed. Ubuntu 24.04 and the
 restricted Docker profile run the VSTest checks.
 Relative results paths resolve from the caller's current directory.
+Without `-ResultsDirectory`, VSTest keeps its own layout. MTP, including
+Auto selection, receives a new `dotcheck-*` directory under the system temp
+directory for every run. Its reports stay there for replay until the operating
+system or the user removes them; dotcheck never deletes them. Pass an explicit
+directory for long-term retention. If the temporary directory cannot be
+created, the run stops before launch with exit 2 and
+`condition=results_directory_unavailable`.
 The worktree lock refuses competing dotcheck runs immediately. Linux lock keys
 resolve existing symbolic links and preserve path case. Linux worktree and
 journal locks coordinate processes with the same UID and network namespace.
@@ -234,7 +300,7 @@ failures.
 | 2 | Cancellation, capture limit or capture error, startup or ownership failure | runner_failed with the specific condition |
 | 3 | Compiler errors | build_failed |
 | 4 | TRX run outcome Aborted | aborted |
-| 5 | Missing, invalid or otherwise unconfirmed TRX | report_invalid |
+| 5 | Missing, invalid, incomplete, unverified or otherwise unconfirmed TRX | report_invalid |
 | 6 | Valid TRX with a run-level error or unsuccessful run without failed rows | test_run_failed |
 | 7 | Valid TRX with failed rows or other unsuccessful outcomes | tests_failed |
 | 8 | Unexplained nonzero native exit | build_failed for Build, test_run_failed for Run |
@@ -270,6 +336,7 @@ to read available evidence from the same run.
 | Report discovery skips reparse directories | Recursive traversal does not escape the input directory tree; literal file paths remain supported |
 | Distinct compiler diagnostics are capped at 65,536 | Full SHA-256 value keys replace allocated hex strings. Exceeding the cap fails closed with exit 125 and condition=diagnostic_limit, independently of MaxLogMiB; process regression verifies bounded output and completed ownership cleanup |
 | Duplicate Results File announcements do not exhaust MaxFiles | The limit counts distinct paths rather than repeated announcements of the same TRX; behavioral regression with MaxFiles=1 |
+| Runner reports come only from the current run's announcements | The captured runner fell back to fresh directory contents and accepted unrelated or partial report sets. Module and total verification replaces that fallback; evidence-regressions, runner-smoke and mtp-smoke |
 | Trailing directory separators share the same worktree lock | Normalize the directory key before hashing; two-process regression verifies immediate refusal rather than concurrent output access |
 | Additional contradictory journal metadata is rejected | A saved PASS cannot contain failed/other tests or compiler errors. When all five test counters exist, their sum must match total without overflow. Partial legacy metadata remains supported; focused journal regressions verify rejection and a consistent success |
 | Oversized diagnostic values are omitted | Inputs longer than 32,768 characters are replaced before redaction. Source-generated redaction regexes have finite timeouts; no oversized prefix is emitted |

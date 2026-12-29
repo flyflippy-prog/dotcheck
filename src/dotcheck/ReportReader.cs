@@ -14,7 +14,8 @@ internal sealed class Report
     public double? Seconds;
     public string? FirstRunError, FirstFailure, FirstFailureTest, Sha256, Id;
 }
-internal sealed class ReportReader(Options o, bool includeFailureMessages = false, bool identify = false, bool journalPaths = false)
+internal sealed class ReportReader(Options o, bool includeFailureMessages = false, bool identify = false, bool journalPaths = false,
+    ReportLinks? links = null, Func<Report, string, bool>? acceptFilteredEmpty = null)
 {
     private readonly string _mode = o.Mode.ToLowerInvariant(), _test = o.Get("Test");
     private readonly int _top = o.Top, _maxChars = o.MaxChars, _stackLines = o.StackLines;
@@ -98,6 +99,12 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
             try
             {
                 int candidates = 0, accepted = 0;
+                // Recorded and announced reports are files; a directory must not expand into other evidence.
+                if ((journalPaths || links != null) && Directory.Exists(entry))
+                {
+                    Error(System.IO.Path.GetFileName(entry), "path_unavailable");
+                    continue;
+                }
                 if (Directory.Exists(entry))
                 {
                     var enumeration = new EnumerationOptions { RecurseSubdirectories = o.Flag("Recurse"), IgnoreInaccessible = false, AttributesToSkip = FileAttributes.ReparsePoint, MatchCasing = MatchCasing.CaseInsensitive };
@@ -146,6 +153,10 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
         if (reports.Count == 0 && _invalid == 0)
         {
             Error("", "no_reports");
+        }
+        if (acceptFilteredEmpty != null && _invalid == 0 && reports.All(r => r.Total == 0))
+        {
+            Error("", "no_tests");
         }
 
         if (Mode == "detail" && _matched == 0 && _invalid == 0)
@@ -225,6 +236,8 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
         var r = new Report { Path = path };
         string file = Output.Safe(System.IO.Path.GetFileName(path), _maxChars);
         bool summary = false, counters = false, start = false;
+        string? filterWarning = null;
+        int warnings = 0;
         long total = 0, passed = 0, failed = 0, skipped = 0, other = 0;
         try
         {
@@ -255,6 +268,7 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
             }
 
             string section = "";
+            links?.BeginFile();
             while (x.Read())
             {
                 if (x.NodeType != XmlNodeType.Element)
@@ -282,6 +296,7 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
                 else if (section == "Results" && x is { LocalName: "UnitTestResult", Depth: 2 })
                 {
                     string name = x.GetAttribute("testName") ?? "", outcome = x.GetAttribute("outcome") ?? "";
+                    links?.Result(x.GetAttribute("testId"));
                     total++;
                     if (Is(outcome, "Passed"))
                     {
@@ -411,6 +426,12 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
                         r.BadRun = true;
                     }
                     var text = Text(x);
+                    if (acceptFilteredEmpty != null && Is(level, "Warning"))
+                    {
+                        warnings++;
+                        if (!text.Cut && text.Value.AsSpan().TrimStart().StartsWith("No test matches the given testcase filter `", StringComparison.Ordinal))
+                            filterWarning = text.Value.Trim();
+                    }
                     if (Is(level, "Error", "Failed", "Timeout", "Aborted"))
                     {
                         r.FirstRunError ??= SafeText(text);
@@ -450,7 +471,11 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
                         }
                     }
                 }
-                else if (x.LocalName is "StdOut" or "StdErr" || x.Depth == 1 && section is not ("Times" or "Results" or "ResultSummary"))
+                else if (links != null && section == "TestDefinitions" && x is { LocalName: "UnitTest", Depth: 2 })
+                {
+                    links.Definition(x.GetAttribute("id"), x.GetAttribute("storage"));
+                }
+                else if (x.LocalName is "StdOut" or "StdErr" || x.Depth == 1 && section is not ("Times" or "Results" or "ResultSummary") && (links == null || section != "TestDefinitions"))
                 {
                     using var sub = x.ReadSubtree();
                 }
@@ -470,6 +495,11 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
                 throw new CliError("missing_run_time");
             }
 
+            if (r.Total == 0 && total == 0 && !r.BadRun && warnings == 1 && filterWarning != null &&
+                acceptFilteredEmpty?.Invoke(r, filterWarning) == true)
+            {
+                return r;
+            }
             if (r.Total == 0)
             {
                 throw new CliError("no_tests");
@@ -496,6 +526,10 @@ internal sealed class ReportReader(Options o, bool includeFailureMessages = fals
                     }
                 }
                 Error(file, "counter_result_mismatch", differences, path);
+            }
+            else
+            {
+                links?.EndFile();
             }
         }
         catch (Exception e) { r.Invalid = true; Error(file, e is CliError ? e.Message : "unreadable_or_invalid_xml", reportPath: path); }

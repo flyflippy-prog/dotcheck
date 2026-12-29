@@ -40,7 +40,7 @@ try {
         Invoke-Checked dotnet @('publish', 'src/dotcheck/dotcheck.csproj', '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true', "-p:PublishAot=$($NativeAot.IsPresent.ToString().ToLowerInvariant())", '-o', $output, '-m:1', '/nodeReuse:false')
     }
     $tool = Join-Path $output 'dotcheck.exe'
-    foreach ($gate in @('legacy-harness', 'differential', 'process-gates', 'contract-regressions', 'published-smoke')) {
+    foreach ($gate in @('legacy-harness', 'differential', 'process-gates', 'contract-regressions', 'evidence-regressions', 'published-smoke')) {
         Write-Output "Running $gate"
         Invoke-Checked $pwsh @('-NoProfile', '-File', "tests/$gate.ps1", '-Tool', $tool)
     }

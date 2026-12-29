@@ -5,16 +5,17 @@ using System.Text.RegularExpressions;
 
 namespace Dotcheck;
 
-internal sealed partial class NativeCapture(Options o, StreamWriter? log)
+internal sealed partial class NativeCapture(Options o, StreamWriter? log, string runner = "VSTest")
 {
     private const int MaxDistinctDiagnostics = 65536;
     private readonly long _maxBytes = o.MaxLogBytes;
-    private readonly int _top = o.Top, _maxChars = o.MaxChars, _maxFiles = o.MaxFiles;
+    private readonly int _top = o.Top, _maxChars = o.MaxChars;
     private readonly Lock _sync = new Lock();
     private readonly HashSet<DiagnosticKey> _seen = [];
     public readonly List<Dictionary<string, object?>> Errors = [], Warnings = [];
     public readonly Queue<string> Tail = new();
-    public readonly HashSet<string> Reports = new(FilePaths.Comparer);
+    public readonly RunnerOutput Runner = new(runner, o.MaxFiles);
+    public IReadOnlyCollection<string> Reports => Runner.Reports;
     public int ErrorCount, WarningCount;
     private long _bytes;
     public volatile bool Limit;
@@ -35,7 +36,8 @@ internal sealed partial class NativeCapture(Options o, StreamWriter? log)
         LimitCondition = condition;
         Limit = true;
     }
-    public Task Read(StreamReader reader, CancellationToken token) => Task.Run(async () =>
+    // Only standard output carries runner announcements; standard error is still drained and diagnosed.
+    public Task Read(StreamReader reader, CancellationToken token, bool announcements = true) => Task.Run(async () =>
     {
         char[] buffer = new char[4096];
         var line = new StringBuilder();
@@ -60,7 +62,7 @@ internal sealed partial class NativeCapture(Options o, StreamWriter? log)
                     {
                         if (buffer[i] == '\n')
                         {
-                            Line(line.ToString(), clipped);
+                            Line(line.ToString(), clipped, announcements);
                             if (Limit)
                             {
                                 return;
@@ -85,7 +87,7 @@ internal sealed partial class NativeCapture(Options o, StreamWriter? log)
                 token.ThrowIfCancellationRequested();
                 if (line.Length > 0)
                 {
-                    Line(line.ToString(), clipped);
+                    Line(line.ToString(), clipped, announcements);
                 }
             }
         }
@@ -94,23 +96,24 @@ internal sealed partial class NativeCapture(Options o, StreamWriter? log)
         catch { Failed = true; }
     });
 
-    private void Line(string line, bool clipped)
+    private void Line(string line, bool clipped, bool announcements)
     {
+        // Blank lines are meaningful to the runner grammar.
+        if (announcements)
+        {
+            Runner.Line(line, clipped);
+            if (Runner.TooManyReports)
+            {
+                SetLimit("log_limit");
+                return;
+            }
+        }
+
         if (string.IsNullOrWhiteSpace(line))
         {
             return;
         }
 
-        if (!clipped && line.TrimStart().StartsWith("Results File:", StringComparison.Ordinal) && line.TrimEnd().EndsWith(".trx", StringComparison.OrdinalIgnoreCase))
-        {
-            string path = line[(line.IndexOf(':') + 1)..].Trim();
-            if (!Reports.Contains(path) && Reports.Count >= _maxFiles)
-            {
-                SetLimit("log_limit");
-                return;
-            }
-            Reports.Add(path);
-        }
         // A truncated raw line may cut a credential key in half. Never emit that prefix.
         if (clipped)
         {

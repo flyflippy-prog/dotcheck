@@ -225,6 +225,115 @@ using (var nativeText = new StreamReader(new MemoryStream(System.Text.Encoding.U
 }
 Check(!capture.Limit && capture.Reports.Count == 1 && capture.WarningCount == 1, "duplicate report announcements and diagnostics do not consume distinct limits");
 
+string linkPath = Path.Combine(root, "links.trx");
+ReportLinks Links(string results, string definitions, int tests, bool definitionsFirst = false, ReportLinks? links = null)
+{
+    links ??= new();
+    string first = $"<Results>{results}</Results>", second = $"<TestDefinitions>{definitions}</TestDefinitions>";
+    File.WriteAllText(linkPath, $"<TestRun>{(definitionsFirst ? second + first : first + second)}<ResultSummary outcome='Completed'><Counters total='{tests}' passed='{tests}' failed='0' notExecuted='0'/></ResultSummary></TestRun>");
+    var read = new ReportReader(Opt("-Path", linkPath), links: links).Read();
+    Check(read.Exit == 0, "linked report stays healthy " + Output.Json(read.Payload));
+    return links;
+}
+static string Row(string id) => $"<UnitTestResult testId='{id}' testName='T' outcome='Passed'/>";
+static string Definition(string id, string storage) => $"<UnitTest id='{id}' name='T' storage='{storage}'/>";
+string one = Guid.NewGuid().ToString("D"), two = Guid.NewGuid().ToString("D");
+foreach (bool definitionsFirst in new[] { false, true })
+{
+    var linked = Links(Row(one) + Row(one), Definition(one, "a.dll") + Definition(two, "unused.dll"), 2, definitionsFirst);
+    Check(!linked.Unverified && linked.Modules.Single() is { Key: "a.dll", Value: 1 }, "data rows link once, unused definitions do not count");
+}
+Check(Links(Row(one), Definition(two, "a.dll"), 1).Unverified, "result without definition");
+Check(Links("<UnitTestResult testName='T' outcome='Passed'/>", Definition(one, "a.dll"), 1).Unverified, "result without test id");
+Check(Links(Row(one), Definition(one, "a.dll") + Definition(one, "b.dll"), 1).Unverified, "conflicting definitions");
+Check(Links(Row("legacy-id"), Definition("legacy-id", "a.dll"), 1) is { Unverified: false, Modules.Count: 1 }, "non-GUID ids");
+Check(!Links(Row(one) + Row(two), Definition(one, "a.dll") + Definition(two, "a.dll"), 2, links: new() { MaxTests = 2 }).Unverified, "test limit boundary");
+Check(Links(Row(one) + Row(two), Definition(one, "a.dll") + Definition(two, "a.dll"), 2, links: new() { MaxTests = 1 }).Unverified, "test limit exceeded");
+Check(!Links(Row("abcd"), Definition("abcd", "a.dll"), 1, links: new() { MaxTestCharacters = 4 }).Unverified, "id byte boundary");
+Check(Links(Row("abcd"), Definition("abcd", "a.dll"), 1, links: new() { MaxTestCharacters = 3 }).Unverified, "id bytes exceeded");
+Check(!Links(Row(one), Definition(one, "a.dll"), 1, links: new() { MaxModules = 1, MaxModuleCharacters = 5 }).Unverified, "module limit boundary");
+Check(Links(Row(one) + Row(two), Definition(one, "a.dll") + Definition(two, "b.dll"), 2, links: new() { MaxModules = 1 }).Unverified, "module count exceeded");
+Check(Links(Row(one), Definition(one, "a.dll"), 1, links: new() { MaxModuleCharacters = 4 }).Unverified, "module path bytes exceeded");
+Check(new ReportReader(Opt("-Path", linkPath)).Read().Exit == 0, "plain inspection does not require storage");
+
+static void Store(ReportLinks links, string storage)
+{
+    links.BeginFile();
+    links.Result("t");
+    links.Definition("t", storage);
+    links.EndFile();
+}
+var retained = new ReportLinks { MaxModuleCharacters = 8 };
+Store(retained, "aaaa");
+Store(retained, "bbbb");
+Store(retained, "aaaa");
+Check(!retained.Unverified, "run storage limit boundary and repeats");
+Store(retained, "c");
+Check(retained.Unverified, "run storage limit spans files");
+Store(retained, "aaaa");
+Check(retained.Unverified, "run storage limit stays exceeded");
+var separate = new ReportLinks { MaxModuleCharacters = 8 };
+Store(separate, "cccccccc");
+Check(!separate.Unverified, "run storage limit belongs to one instance");
+
+RunnerOutput Parse(string runner, params string[] lines)
+{
+    var output = new RunnerOutput(runner, 2);
+    foreach (string line in lines)
+        output.Line(line, false);
+    return output;
+}
+string module = Path.GetFullPath("sim/A.dll"), report = Path.GetFullPath("sim/a.trx");
+var mtpOutput = Parse("MTP", $"Running tests from {module} (net11.0|x64)", "  In process file artifacts produced:", $"    - {report}", "    - ignored.coverage", "",
+    "Test run summary: Passed!", "", "  total: 3", "  failed: 0", "  succeeded: 3", "  skipped: 0", "  duration: 1s", "  total: 7");
+Check(!mtpOutput.Unverified && mtpOutput.Total == 3 && mtpOutput.Reports.Single() == report && mtpOutput.Modules.Single() == module, "MTP final block");
+var ansi = Parse("MTP", $"\u001b[32mRunning tests from {module} (net11.0|x64)\u001b[m");
+Check(ansi.Modules.Single() == module, "ANSI sequences are ignored");
+Check(Parse("MTP", "Running tests from unsupported").Unverified, "unknown MTP module form");
+Check(Parse("VSTest", $"Test run for {module} (.NETFramework,Version=v4.8)", $"Results File: {report}").Modules.Single() == module, "VSTest framework suffix");
+Check(Parse("VSTest", "  Results File: x.trx", "Results File: not-a-report").Modules.Count == 0, "VSTest requires module lines");
+Check(Parse("VSTest", "Results File: a.trx", "Results File: b.trx", "Results File: c.trx").TooManyReports, "VSTest report bound");
+var lowerLinks = new ReportLinks();
+lowerLinks.Modules.Add(module.ToLowerInvariant(), 1);
+var single = new ReportCounts(1, 1, 0, 0, 0);
+Check(ReportSet.Verify(Parse("VSTest", $"Test run for {module} (.NETCoreApp,Version=v11.0)", $"Results File: {report}"), lowerLinks, false, single) == null, "lower-cased storage matches one module");
+if (OperatingSystem.IsLinux())
+{
+    var ambiguous = Parse("VSTest", $"Test run for {module} (.NETCoreApp,Version=v11.0)", $"Test run for {Path.GetFullPath("sim/a.dll")} (.NETCoreApp,Version=v11.0)");
+    Check(ReportSet.Verify(ambiguous, lowerLinks, false, single) == ReportSet.Unverified, "case collision cannot be attributed");
+}
+
+var trust = new Dictionary<string, object?>
+{
+    ["status"] = "pass",
+    ["outcome"] = "passed",
+    ["exit"] = 0,
+    ["runId"] = Guid.NewGuid().ToString("D"),
+    ["reportVerification"] = "checked",
+    ["reportIdentityVerification"] = "changed",
+    ["processTreeCompleted"] = JsonSerializer.Deserialize<JsonElement>("false"),
+    ["fact"] = new string('界', 2000)
+};
+foreach (int budget in new[] { 1024, 1025 })
+{
+    foreach (bool json in new[] { true, false })
+    {
+        using var captured = new StringWriter();
+        var stdout = Console.Out;
+        try
+        {
+            Console.SetOut(captured);
+            Output.Emit(trust, Opt(["-LastRun", "-JournalPath", "x", "-MaxOutputBytes", budget.ToString(), .. (json ? new[] { "-Json" } : [])]));
+        }
+        finally { Console.SetOut(stdout); }
+        string response = captured.ToString();
+        Check(System.Text.Encoding.UTF8.GetByteCount(response) <= budget &&
+            response.Contains(json ? "\"reportIdentityVerification\":\"changed\"" : "reportIdentityVerification=changed", StringComparison.Ordinal) &&
+            response.Contains(json ? "\"processTreeCompleted\":false" : "processTreeCompleted=false", StringComparison.Ordinal),
+            $"replay trust fields budget={budget} json={json}");
+    }
+}
+
 string readerPath = Path.Combine(root, "reader.trx");
 ReportResult InspectRows(string rows, string counters, params string[] args)
 {
