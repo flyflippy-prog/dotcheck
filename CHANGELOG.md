@@ -2,7 +2,7 @@
 
 This changelog records user-facing changes and compatibility notes for dotcheck.
 
-## Unreleased
+## 1.4.0
 
 ### Fixed
 

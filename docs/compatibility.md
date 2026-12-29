@@ -1,6 +1,6 @@
 # dotcheck compatibility contract
 
-This contract describes v1.3.5. For older installations use the [v1.3.3 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.3/docs/compatibility.md), [v1.3.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.0/docs/compatibility.md), [v1.2.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.2.0/docs/compatibility.md), [v1.1.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.1.0/docs/compatibility.md)
+This contract describes v1.4.0. For older installations use the [v1.3.3 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.3/docs/compatibility.md), [v1.3.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.0/docs/compatibility.md), [v1.2.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.2.0/docs/compatibility.md), [v1.1.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.1.0/docs/compatibility.md)
 or the [v1.0.0 contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.0.0/docs/compatibility.md). New options and fields are not a promise of availability
 in earlier releases.
 
@@ -45,9 +45,6 @@ and the primary report code. These survive the 1024-byte minimum. A truncated
 response of a payload without a status (help or version) has no status.
 
 ## Run evidence
-
-This section and the truncated trust fields above are unreleased changes after
-v1.3.5.
 
 `-Run` reads only the TRX files announced by its own process output; it never
 picks files from a directory by timestamp. Freshness checks still apply.

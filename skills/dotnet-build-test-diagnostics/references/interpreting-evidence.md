@@ -1,7 +1,7 @@
 # Interpreting dotcheck evidence
 
-These semantics are from the v1.3.5
-[CLI contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.5/docs/compatibility.md).
+These semantics are from the v1.4.0
+[CLI contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.4.0/docs/compatibility.md).
 
 ## Verdicts and output
 

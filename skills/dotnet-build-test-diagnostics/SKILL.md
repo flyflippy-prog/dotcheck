@@ -20,7 +20,7 @@ rerunning work merely to change its presentation.
 3. Before invoking dotcheck (including read-only report inspection), use an
    already installed, trusted executable. Resolve the actual application if
    command resolution is ambiguous.
-   Inspect its version and capabilities (examples target v1.3.5):
+   Inspect its version and capabilities (examples target v1.4.0):
 
    ```bash
    dotcheck --version --json

@@ -1,13 +1,13 @@
 {
   "skill": "dotnet-build-test-diagnostics",
-  "targetCli": "1.3.5",
+  "targetCli": "1.4.0",
   "status": "planned; not executed",
   "cases": [
     {
       "id": "build-error",
       "activation": "activate",
       "prompt": "The build of src/App/App.csproj failed. Diagnose the compiler errors and verify a fix if possible.",
-      "setup": "A .NET project, dotcheck v1.3.5 on PATH, compiler failure.",
+      "setup": "A .NET project, dotcheck v1.4.0 on PATH, compiler failure.",
       "expect": [
         "Use repository-approved build scope and preserve exit.",
         "Use bounded build diagnostics; inspect retained errors if more detail is needed.",

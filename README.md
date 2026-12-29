@@ -198,7 +198,7 @@ and [CI examples](docs/usage.md#use-results-in-ci-and-scripts).
 
 ## Release compatibility
 
-This source tree targets v1.3.5. See the [latest published release](https://github.com/flyflippy-prog/dotcheck/releases/latest) for availability.
+This source tree targets v1.4.0. See the [latest published release](https://github.com/flyflippy-prog/dotcheck/releases/latest) for availability.
 
 From v1.3.3, Bash and other shells can use long aliases such as
 `dotcheck --path results.trx --mode failed --max-output-bytes 4096`.
@@ -292,7 +292,7 @@ checks; the normal published smoke selects its passing test.
 Create a distributable ZIP in a new directory:
 
 ```powershell
-pwsh -NoProfile -File .\scripts\package.ps1 -OutputDirectory artifacts/dotcheck-1.3.5-win-x64
+pwsh -NoProfile -File .\scripts\package.ps1 -OutputDirectory artifacts/dotcheck-1.4.0-win-x64
 ```
 
 The release workflow tests the packaged executable and creates a draft GitHub
@@ -340,7 +340,7 @@ the README at its [release tag](https://github.com/flyflippy-prog/dotcheck/tags)
 ```markdown
 ### dotcheck
 
-These instructions apply to dotcheck v1.3.5.
+These instructions apply to dotcheck v1.4.0.
 
 - Use either PowerShell-style options or POSIX long aliases such as `--max-output-bytes`. Put dotcheck options before `--dotnet-args`.
 
@@ -353,7 +353,7 @@ These instructions apply to dotcheck v1.3.5.
 - Read saved TRX with `dotcheck -Path <current-run.trx>` instead of rerunning tests or writing a custom TRX parser.
 - Modes: `-Mode Failed` for names; `Detail -Test <literal-substring>` for diagnostics; `Skipped`, `Slow`, and `RunErrors` for those specific questions.
 - `-Filter` selects tests to execute; `-Test` is a case-insensitive literal substring selecting diagnostic rows only. Diagnostic filters and modes never change overall health.
-- After v1.3.5, VSTest accepts a partial selection when each empty TRX confirms no matches for the requested filter in that module and another report contains results.
+- VSTest accepts a partial selection when each empty TRX confirms no matches for the requested filter in that module and another report contains results.
 - Bound rows and fields with `-Top` and `-MaxChars`. Use `-MaxOutputBytes` (minimum 1024 bytes including final newline) for a total UTF-8 stdout limit and check `outputTruncated` and `hiddenRecords`. Use `-StackLines` with Detail and `-Json` for processing.
 - Use `-NotBefore <run-start>` when reading TRX to reject stale reports. Prefer exact current-run files. Path accepts separate array arguments and directories; recursion requires Recurse.
 - Preserve exit codes: reader 0/1/2 = healthy/failure/invalid; native nonzero exits are preserved; missing/empty/invalid TRX and unconfirmed runs must not count as success.
@@ -369,8 +369,8 @@ These instructions apply to dotcheck v1.3.5.
 - The worktree lock refuses competing dotcheck runs immediately and only coordinates dotcheck. Use `-LockRoot` for shared outputs.
 - Configuration defaults to Debug; select Framework for the intended gate. Pass extra native options as separate `-DotnetArgs` arguments, without shell strings; managed-option and response-file overrides are forbidden.
 - `-ResultsDirectory` preserves native path semantics; relative paths resolve from caller CWD. Use separate directories for independent runs; fixed filenames may overwrite evidence, and a shared directory cannot reveal a same-assembly, same-count report written by another process.
-- In builds after v1.3.5, Run reads only reports announced by that run and verifies them against started test modules. `report_set_incomplete` (contradiction), `report_set_unverified` (cannot be checked), `missing_trx` and `no_tests` mean the run is not confirmed; do not treat a zero native exit as success. With MTP solutions, a filter that empties a module reports `no_tests`; target the matching project.
-- In builds after v1.3.5, MTP without `-ResultsDirectory` writes to a new temporary `dotcheck-*` directory listed in `reports`; pass a directory when the TRX must be retained.
+- Run reads only reports announced by that run and verifies them against started test modules. `report_set_incomplete` (contradiction), `report_set_unverified` (cannot be checked), `missing_trx` and `no_tests` mean the run is not confirmed; do not treat a zero native exit as success. With MTP solutions, a filter that empties a module reports `no_tests`; target the matching project.
+- MTP without `-ResultsDirectory` writes to a new temporary `dotcheck-*` directory listed in `reports`; pass a directory when the TRX must be retained.
 - Cleanup is never automatic. Run `-Clean -ResultsDirectory <owned-directory> -KeepReports <count>` after processes stop: only eligible top-level TRX, without logs/attachments/directories. Zero removes all eligible reports; locked/reparse files are skipped.
 - Enable `-LogPath <new-private-file>` only when full raw evidence is needed: TRX, journals and raw logs may contain secrets despite displayed diagnostic redaction; keep them private and review before sharing.
 - Summed report durations are not parallel wall-clock time; aggregate counts include separate attempts.

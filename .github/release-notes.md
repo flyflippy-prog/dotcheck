@@ -1,29 +1,10 @@
-dotcheck 1.3.5 speeds up TRX inspection and reduces temporary allocations.
-On Windows x64, median CLI time fell by 14.3% for 100,000 self-closing test
-results and by 7.2% for 100,000 results with nested output. These measurements
-compare 21 paired runs of managed builds with warm caches on synthetic reports.
-They cover report inspection only. Existing integrations require no changes.
+dotcheck 1.4.0 checks the reports announced by the test runner against the modules it started. A missing or contradictory report can now fail a run even when the runner exits successfully. Check the output for `report_set_incomplete` or `report_set_unverified`.
 
-Try it on a saved report:
+VSTest accepts a filter that matches tests in only some projects when the empty reports confirm that the filter matched nothing there. A completely empty selection still returns `no_tests`.
 
-```powershell
-dotcheck --path results.trx --mode slow --top 10
-```
+MTP creates a temporary results directory per run unless you supply `-ResultsDirectory`. Use a separate directory for each concurrent run. A filter that leaves a module empty can return `no_tests`, and a successful retry can return `report_set_incomplete`.
 
-## Install or upgrade
-
-Windows x64 (after WinGet catalog indexing):
-
-```powershell
-winget upgrade --id flyflippy.dotcheck --exact --source winget
-```
-
-Ubuntu 24.04 or 26.04 x64, with the required system libraries and Mise installed:
-
-```bash
-mise use -g github:flyflippy-prog/dotcheck@1.3.5
-mise exec -- dotcheck --version --json
-```
+Compact output preserves report identity changes and unconfirmed process cleanup even at the minimum byte limit.
 
 ## Verify downloads
 
@@ -31,11 +12,11 @@ Download the matching archive and its `.sha256` file. With an authenticated
 current GitHub CLI, verify the release provenance before extracting the archive.
 
 ```powershell
-gh attestation verify dotcheck-1.3.5-win-x64.zip --repo flyflippy-prog/dotcheck --signer-workflow flyflippy-prog/dotcheck/.github/workflows/release.yml --source-ref refs/tags/v1.3.5 --deny-self-hosted-runners
+gh attestation verify dotcheck-1.4.0-win-x64.zip --repo flyflippy-prog/dotcheck --signer-workflow flyflippy-prog/dotcheck/.github/workflows/release.yml --source-ref refs/tags/v1.4.0 --deny-self-hosted-runners
 ```
 
 ```bash
-gh attestation verify dotcheck-1.3.5-linux-x64.tar.gz --repo flyflippy-prog/dotcheck --signer-workflow flyflippy-prog/dotcheck/.github/workflows/release.yml --source-ref refs/tags/v1.3.5 --deny-self-hosted-runners
+gh attestation verify dotcheck-1.4.0-linux-x64.tar.gz --repo flyflippy-prog/dotcheck --signer-workflow flyflippy-prog/dotcheck/.github/workflows/release.yml --source-ref refs/tags/v1.4.0 --deny-self-hosted-runners
 ```
 
 Verify the companion checksum file with the same command using its `.sha256`
@@ -47,4 +28,4 @@ Both archives bundle .NET 11. Build and Run use the project SDK. The release
 gate covers Windows x64, Ubuntu 24.04 and 26.04 x64, VSTest, MTP on Windows and
 Ubuntu 26.04, restricted Linux containers, and WinGet portable installation.
 
-[Installation](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.5/docs/installation.md) · [Compatibility contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.5/docs/compatibility.md) · [Changelog](https://github.com/flyflippy-prog/dotcheck/blob/v1.3.5/CHANGELOG.md)
+[Installation](https://github.com/flyflippy-prog/dotcheck/blob/v1.4.0/docs/installation.md) · [Compatibility contract](https://github.com/flyflippy-prog/dotcheck/blob/v1.4.0/docs/compatibility.md) · [Changelog](https://github.com/flyflippy-prog/dotcheck/blob/v1.4.0/CHANGELOG.md)
