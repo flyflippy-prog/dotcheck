@@ -1,46 +1,33 @@
 # dotcheck
 
-**Compact .NET build and test diagnostics for AI coding agents, developers, and CI.**
+**Run .NET builds and tests. Get concise, trustworthy results.**
 
-Run a .NET build or test suite and limit how much output reaches your terminal
-or agent's context. When a test fails, inspect the saved TRX report for the
-error and stack trace without running the tests again.
+dotcheck is a lightweight CLI for AI coding agents, developers, and CI.
+Limit how much output reaches your terminal or agent's context, check test
+reports against the current run, and investigate failures from saved results.
 
-**Windows x64 · Ubuntu x64 · Self-contained executables · Apache-2.0**
+[![Release](https://img.shields.io/github/v/release/flyflippy-prog/dotcheck)](https://github.com/flyflippy-prog/dotcheck/releases/latest)
+[![CI](https://github.com/flyflippy-prog/dotcheck/actions/workflows/ci.yml/badge.svg)](https://github.com/flyflippy-prog/dotcheck/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![WinGet](https://img.shields.io/winget/v/flyflippy.dotcheck)](docs/installation.md)
 
-[Quick start](#quick-start) · [Coding agents](#coding-agents-run-once-investigate-the-evidence) · [CLI reference](docs/compatibility.md) · [Latest release](https://github.com/flyflippy-prog/dotcheck/releases/latest)
+**Windows x64 · Ubuntu x64 · Self-contained executables**
 
-## Why use dotcheck?
+[Quick start](#quick-start) · [Coding agents](#coding-agents-run-once-investigate-the-evidence) · [Usage guide](docs/usage.md) · [CLI reference](docs/compatibility.md) · [Latest release](https://github.com/flyflippy-prog/dotcheck/releases/latest)
 
-| For | What you get |
-|---|---|
-| Coding agents | Cap stdout with `--max-output-bytes` and revisit a journaled run by ID. |
-| Developers | Find compiler errors or inspect a single failed test, even from a CI report. |
-| CI | Get JSON, explicit exit codes, and validation of discovered TRX reports. |
+## Run once. Investigate without rerunning.
 
-### Evidence and reliability
+A focused test run in this repository with dotcheck v1.4.0 on Windows:
 
-- **Multi-report TRX analysis:** aggregate discovered reports, deduplicate report
-  paths, and validate summary counters against individual test results. Distinct
-  reports with the same filename in different directories are supported.
-- **Freshness checks:** native test runs check file modification time and the
-  TRX run start time. Use `-NotBefore` when inspecting saved reports.
-- **Concurrent execution:** OS-level worktree locks coordinate dotcheck runs.
-  Journal appends and snapshot reads use a separate interprocess lock.
-- **Verifiable saved evidence:** journaled runs have unique GUIDs, SHA-256
-  fingerprints of parsed TRX bytes, and available project, Git and SDK
-  observations. Replay checks report health and content identity separately.
-- **Bounded, redacted diagnostics:** output limits preserve the execution exit
-  code, and compact output prioritizes actionable evidence. Common credential
-  patterns are redacted before diagnostic text is truncated.
+```bash
+dotcheck --run --project tests/NativeSmoke/NativeSmoke.csproj --filter "FullyQualifiedName!~Failure"
+```
 
-See the [compatibility contract](docs/compatibility.md) for technical details.
-Regression coverage includes
-[same-name reports and identity checks](tests/contract-regressions.ps1),
-[concurrent journal access](tests/legacy-harness.ps1), and
-[Linux report aggregation](tests/linux-smoke.ps1).
+```text
+PASS passed exit=0 total=1 passed=1 failed=0 skipped=0 other=0 warningDiagnostics=1
+```
 
-### One test run, two questions
+For a failure, try these two questions with the [synthetic TRX](tests/fixtures/failed.trx).
 
 Which test failed?
 
@@ -64,10 +51,20 @@ FAIL matched=1 omitted=0
 test=Synthetic.Fail | outcome=Failed | message=password=[redacted] Assertion failure | stack=at Synthetic.Fail() | at Synthetic.Run()
 ```
 
-Both commands read the same [synthetic report](tests/fixtures/failed.trx) and
-return exit code 1 because the test failed. The output was recorded with
-v1.0.0. The long option names shown here require v1.3.3 or later.
-[Try it without a project or SDK](#try-it-without-a-project-or-sdk).
+Both commands read the same saved report and return exit code 1 because the
+test failed. [Try it without a project or SDK](#try-it-without-a-project-or-sdk).
+
+## Why dotcheck?
+
+| Feature | What you get |
+|---|---|
+| Compact diagnostics | Short summaries and focused compiler errors. |
+| Report verification | Check TRX against runner output for missing or inconsistent results. |
+| Multi-report analysis | Combine results across projects and target frameworks. |
+| Bounded output | Set a UTF-8 stdout budget for agents and scripts. |
+| JSON and exit codes | Make CI decisions from structured results. |
+| Run history | Revisit a recorded run and detect changed reports. |
+| Process management | Set timeouts and track child process cleanup. |
 
 ## Quick start
 
@@ -112,15 +109,16 @@ $dc = 'dotcheck' # Use the extracted executable path for a manual installation.
 & $dc -Path .\failed.trx -Mode Detail -Test Synthetic.Fail -Top 1 -StackLines 2
 ```
 
-Compare the results with [the example above](#one-test-run-two-questions).
+Compare the results with [the example above](#run-once-investigate-without-rerunning).
 
 ### Use it in your project
 
-From your project checkout, replacing the example project and test names:
+Choose one command for your task and replace the example paths and test names:
 
 ```powershell
 $dc = 'dotcheck' # Use the extracted executable path for a manual installation.
 & $dc -Build -Project .\src\App\App.csproj
+& $dc -Run -Project .\tests\App.Tests\App.Tests.csproj
 & $dc -Run -Project .\tests\App.Tests\App.Tests.csproj -Filter 'FullyQualifiedName~OrderTests'
 ```
 
@@ -132,6 +130,9 @@ dotcheck can also inspect TRX from another tool or CI job. It does not replace
 the compiler, test framework, debugger or CI system.
 
 ## Coding agents: run once, investigate the evidence
+
+Codex, Claude Code, Gemini CLI and JetBrains Junie can use the same CLI commands.
+[Copy the AGENTS.md instructions](#complete-section-to-copy-into-agentsmd).
 
 For agents that support [Agent Skills](https://agentskills.io/), use the
 [portable .NET build and test diagnostics skill](docs/agent-skill.md). It
@@ -167,7 +168,8 @@ If the run fails, select the returned `runId` with `-RunId` and the same journal
 For example (replace the placeholder with the returned ID):
 
 ```powershell
-& $dc -RunId '<run-id>' -JournalPath .\private-results\runs.jsonl
+& $dc -RunId '<run-id>' -JournalPath .\private-results\runs.jsonl -Mode Failed
+& $dc -RunId '<run-id>' -JournalPath .\private-results\runs.jsonl -Mode Detail -Test OrderValidation -Top 1
 ```
 
 Full JSON also provides `nextCommand` when available. This excerpt from a developer-recorded
@@ -212,7 +214,25 @@ verification are new in v1.1.0. Outcome classifications also changed; see the [r
 Use `winget show --id flyflippy.dotcheck --exact --source winget --versions`
 to check which releases are indexed in the catalog.
 
-## Builds, tests, and report inspection
+## What do you want to find?
+
+| Question | Command |
+|---|---|
+| Does it build? | `dotcheck --build --project App.csproj` |
+| Do tests pass? | `dotcheck --run --project Tests.csproj` |
+| What failed? | `dotcheck --path results.trx --mode Failed` |
+| Why? | `dotcheck --path results.trx --mode Detail --test Login` |
+| What was skipped? | `dotcheck --path results.trx --mode Skipped` |
+| Which tests were slow? | `dotcheck --path results.trx --mode Slow --top 10` |
+| Runner errors? | `dotcheck --path results.trx --mode RunErrors` |
+| Last recorded attempt? | `dotcheck --last-run --journal-path runs.jsonl` |
+| Compact JSON? | `dotcheck --path results.trx --json --compact --max-output-bytes 4096` |
+
+Inspect a TRX from CI or Visual Studio with `dotcheck --path results.trx`.
+The standalone executable needs no checkout, SDK, PowerShell or separate runtime
+for inspection. Build and Run use the project SDK.
+
+## How dotcheck checks test results
 
 `-Filter` selects tests to execute. `-Test` selects diagnostic rows by a
 case-insensitive literal substring. `-Mode`, filters, and output limits do not
@@ -268,6 +288,10 @@ Journal inspection never launches dotnet. `-LastRun` can select an unfinished ru
 Available TRX reports are rechecked and recorded failures are preserved. A saved
 build success does not verify current sources. Missing retained diagnostics mean
 that diagnostics are unavailable, rather than that no diagnostics occurred.
+
+## Documentation
+
+[Architecture](docs/architecture.md) · [Agent Skill](docs/agent-skill.md) · [Compatibility](docs/compatibility.md) · [Development](docs/development.md)
 
 ## Development and verification
 

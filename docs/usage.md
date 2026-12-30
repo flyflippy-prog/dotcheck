@@ -41,6 +41,8 @@ PowerShell; building and testing projects still requires an appropriate SDK.
 
 ## Everyday development
 
+When nativeExit is 0, check the JSON for `report_set_incomplete` (conflicting results) or `report_set_unverified` (verification unavailable). See the [run evidence rules](compatibility.md#run-evidence).
+
 Build when the question is whether the project compiles:
 
 ```powershell

@@ -46,6 +46,8 @@ response of a payload without a status (help or version) has no status.
 
 ## Run evidence
 
+[Runner and report rules](#native-execution) · [Reader exits](#reader) · [Journal replay](#journals) · [JSON outcomes](#json-and-outcomes)
+
 `-Run` reads only the TRX files announced by its own process output; it never
 picks files from a directory by timestamp. Freshness checks still apply.
 
