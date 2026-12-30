@@ -4,6 +4,21 @@ dotcheck is a .NET CLI with BCL-only runtime dependencies. Windows x64 and Linux
 distributions are self-contained. Build/Run delegates to the SDK selected by the user's
 project; report and journal inspection do not launch dotnet.
 
+## From command to result
+
+```mermaid
+flowchart TD
+    CLI --> Build --> CompilerDiagnostics --> Result
+    CLI --> Run --> Runner[VSTest or MTP]
+    Runner --> Reports[Announced TRX reports]
+    Reports --> Validation[Validate reports and compare with runner output]
+    Validation --> Result
+    Runner --> Result
+    CLI --> Inspection[Read saved TRX or journal] --> Result
+    Result --> Exit[Exit code]
+    Result --> Output[Compact text, detailed text or JSON]
+```
+
 ## Responsibilities
 
 | Component | Responsibility |

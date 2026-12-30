@@ -12,6 +12,8 @@ examples target dotcheck v1.4.0; see [installation](installation.md) for the
 separate CLI. Without a supported installation the skill describes a native
 fallback rather than installing software automatically.
 
+For a quick start, copy the [AGENTS.md block](../README.md#complete-section-to-copy-into-agentsmd) or install the skill below. Use the recorded run ID when several agents share a journal.
+
 ## Install into an agent workspace
 
 Review and obtain the complete

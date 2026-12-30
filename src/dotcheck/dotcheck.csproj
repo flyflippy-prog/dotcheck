@@ -7,7 +7,7 @@
     <Version>1.4.0</Version>
     <AssemblyName>dotcheck</AssemblyName>
     <AssemblyTitle>Bounded native .NET build/test and TRX inspection CLI</AssemblyTitle>
-    <Description>Bounded native .NET build/test and TRX inspection CLI</Description>
+    <Description>Compact .NET build and test diagnostics, test report verification, and TRX inspection for AI coding agents, developers, and CI.</Description>
     <Authors>flyflippy</Authors>
     <Copyright>Copyright (c) 2026 flyflippy</Copyright>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
