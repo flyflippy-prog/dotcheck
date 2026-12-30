@@ -143,13 +143,11 @@ For `AGENTS.md` or `CLAUDE.md`, start with this instruction. The
 [complete agent guidance](#complete-section-to-copy-into-agentsmd) covers
 output limits, runner selection and sandbox requirements.
 
-> Use `dotcheck -Build -Project <project>` for build diagnostics and
-> `dotcheck -Run -Project <test-project>` to run tests. Use the exit code to
-> decide whether the check passed. Inspect an existing TRX with
-> `dotcheck -Path <report.trx>`, or replay a journaled run with
-> `dotcheck -RunId <id> -JournalPath <journal>`. If JSON reports
-> `outputTruncated`, inspect the saved
-> evidence before drawing conclusions about omitted diagnostics.
+> Use `dotcheck --build --project App.csproj` for build diagnostics or
+> `dotcheck --run --project Tests.csproj` for tests. Check the exit code.
+> Inspect saved results with `dotcheck --path results.trx`. If JSON reports
+> `outputTruncated`, inspect the saved evidence before drawing conclusions
+> about omitted diagnostics.
 
 Starting in v1.2.0, `-Run` defaults to compact Summary text. Use `-Full` for the
 previous detailed text, `-Json` for full structured output, or `-Json -Compact`
@@ -204,7 +202,14 @@ This source tree targets v1.4.0. See the [latest published release](https://gith
 
 From v1.3.3, Bash and other shells can use long aliases such as
 `dotcheck --path results.trx --mode failed --max-output-bytes 4096`.
-Existing PowerShell-style options work in every shell.
+Both styles work in Bash and PowerShell. Choose one of these equivalent commands.
+
+```text
+dotcheck --path results.trx --mode Failed --top 1
+dotcheck -Path results.trx -Mode Failed -Top 1
+```
+
+[All option names and aliases](docs/compatibility.md#complete-cli-inventory).
 For older installations, use the versioned documentation for [v1.3.3](https://github.com/flyflippy-prog/dotcheck/tree/v1.3.3), [v1.3.0](https://github.com/flyflippy-prog/dotcheck/tree/v1.3.0), [v1.2.0](https://github.com/flyflippy-prog/dotcheck/tree/v1.2.0), [v1.1.0](https://github.com/flyflippy-prog/dotcheck/tree/v1.1.0) or [v1.0.0](https://github.com/flyflippy-prog/dotcheck/tree/v1.0.0).
 Starting in v1.2.0, consumers relying on the previous Run Summary text layout
 should add `-Full`; plain `-Json` still uses the full contract.
@@ -364,41 +369,41 @@ the README at its [release tag](https://github.com/flyflippy-prog/dotcheck/tags)
 ```markdown
 ### dotcheck
 
-These instructions apply to dotcheck v1.4.0.
+These instructions apply to dotcheck v1.4.0. Replace example paths, filters, test names, timestamps and run IDs with actual values.
 
-- Use either PowerShell-style options or POSIX long aliases such as `--max-output-bytes`. Put dotcheck options before `--dotnet-args`.
+- Use POSIX long options in Bash and PowerShell. PowerShell-style aliases are also supported. See the [complete CLI inventory](https://github.com/flyflippy-prog/dotcheck/blob/main/docs/compatibility.md#complete-cli-inventory). Put dotcheck options before `--dotnet-args`.
 
-- Use `dotcheck -Build -Project <project>` for bounded compiler diagnostics; it does not speed up compilation.
-- Use `dotcheck -Run -Project <tests.csproj> [-Filter <expression>]` for concise test execution; a separate preceding build is normally unnecessary.
-- Run Summary defaults to compact text. Use `-Full` for detailed text, `-Json` for full JSON, or `-Json -Compact` for compact JSON.
+- Use `dotcheck --build --project App.csproj` for bounded compiler diagnostics; it does not speed up compilation.
+- Use `dotcheck --run --project Tests.csproj` for concise test execution. A separate preceding build is normally unnecessary. To select tests, add `--filter 'FullyQualifiedName~OrderTests'`.
+- Run Summary defaults to compact text. Use `--full` for detailed text, `--json` for full JSON, or `--json --compact` for compact JSON.
 - Reuse sufficient native results; do not repeat a run only to reformat its output.
-- Use `-NoBuild` / `-NoRestore` only when outputs and dependencies match current sources, Configuration, and Framework. Journal `-CheckReuse` compares known inputs and returns `unknown` for reuse eligibility when dependencies and build outputs are unverified.
-- Use `-FailOnSkipped` for mandatory gates; set `-MaxWarningDiagnostics 0` only when zero compiler warnings are required.
-- Read saved TRX with `dotcheck -Path <current-run.trx>` instead of rerunning tests or writing a custom TRX parser.
-- Modes: `-Mode Failed` for names; `Detail -Test <literal-substring>` for diagnostics; `Skipped`, `Slow`, and `RunErrors` for those specific questions.
-- `-Filter` selects tests to execute; `-Test` is a case-insensitive literal substring selecting diagnostic rows only. Diagnostic filters and modes never change overall health.
+- Use `--no-build` / `--no-restore` only when outputs and dependencies match current sources, configuration and framework. Journal `--check-reuse` compares known inputs and returns `unknown` for reuse eligibility when dependencies and build outputs are unverified.
+- Use `--fail-on-skipped` when skipped tests must fail the gate. Set `--max-warning-diagnostics 0` only when zero compiler warnings are required.
+- Read saved TRX with `dotcheck --path results.trx` instead of rerunning tests or writing a custom TRX parser.
+- Use `dotcheck --path results.trx --mode Failed` for names or `dotcheck --path results.trx --mode Detail --test OrderValidation` for diagnostics. Other modes include `Skipped`, `Slow` and `RunErrors`.
+- `--filter` selects tests to execute; `--test` is a case-insensitive literal substring selecting diagnostic rows only. Diagnostic filters and modes never change overall health.
 - VSTest accepts a partial selection when each empty TRX confirms no matches for the requested filter in that module and another report contains results.
-- Bound rows and fields with `-Top` and `-MaxChars`. Use `-MaxOutputBytes` (minimum 1024 bytes including final newline) for a total UTF-8 stdout limit and check `outputTruncated` and `hiddenRecords`. Use `-StackLines` with Detail and `-Json` for processing.
-- Use `-NotBefore <run-start>` when reading TRX to reject stale reports. Prefer exact current-run files. Path accepts separate array arguments and directories; recursion requires Recurse.
+- Bound rows and fields with `--top` and `--max-chars`. Use `--max-output-bytes` (minimum 1024 bytes including final newline) for a total UTF-8 stdout limit and check `outputTruncated` and `hiddenRecords`. Use `--stack-lines` with Detail and `--json` for processing.
+- Use the actual run start with `--not-before '2026-01-01T12:00:00Z'` when reading TRX to reject stale reports. Prefer exact current-run files. `--path` accepts separate array arguments and directories; recursion requires `--recurse`.
 - Preserve exit codes: reader 0/1/2 = healthy/failure/invalid; native nonzero exits are preserved; missing/empty/invalid TRX and unconfirmed runs must not count as success.
-- Choose `-TimeoutSeconds` and `-MaxLogMiB` for the gate; defaults are 600 seconds and 64 MiB. Timeout 124, output/diagnostic limit 125, and Ctrl+C 130 are not successful completion. More than 65,536 distinct compiler diagnostics returns condition=diagnostic_limit.
+- Choose `--timeout-seconds` and `--max-log-mib` for the gate; defaults are 600 seconds and 64 MiB. Timeout 124, output/diagnostic limit 125, and Ctrl+C 130 are not successful completion. More than 65,536 distinct compiler diagnostics returns condition=diagnostic_limit.
 - `processTreeCompleted=true` requires confirmation from the platform process owner; false/null do not establish completed cleanup.
-- Use `-JournalPath <private-jsonl> -Reason <concrete-reason>` for execution evidence; new records carry a GUID runId.
-- Inspect a journaled failure with its `nextCommand` when available or use `dotcheck -RunId <id> -JournalPath <private-jsonl>` with the returned `runId`. Add `-Mode Detail -Test <literal> -Top 1` for one failed test. Inspection uses saved evidence without launching dotnet. `-LastRun` can select an unfinished attempt. Keep the journal and the TRX accessible at their recorded paths.
+- Create the private journal directory first. Use `--journal-path private/runs.jsonl --reason 'Verify order validation'` for execution evidence; new records carry a GUID runId.
+- Inspect a journaled failure with its `nextCommand` when available or use `dotcheck --run-id 00000000-0000-0000-0000-000000000001 --journal-path private/runs.jsonl` with the returned `runId`. Add `--mode Detail --test OrderValidation --top 1` for one failed test. Inspection uses saved evidence without launching dotnet. `--last-run` can select an unfinished attempt. Keep the journal and the TRX accessible at their recorded paths.
 - If the compact response points to a TRX or log, use that evidence for follow-up.
 - Use `outcome`, `fact`, and `causes` when present to distinguish native errors, invalid reports, failed tests, and policy rejections. Compare `nativeExit` with `exit` in the full JSON.
 - Inspection rechecks TRX freshness and preserves recorded failures. Check `reportIdentityVerification` to distinguish matched, changed, or unknown content separately from report health.
-- Journal `-Mode Errors` / `Warnings` shows retained compiler rows; missing rows mean unavailable evidence, not zero errors/warnings.
-- Enable `-HeartbeatSeconds 60` only for long runs; stderr heartbeats show elapsed time, not actual progress or completion.
-- The worktree lock refuses competing dotcheck runs immediately and only coordinates dotcheck. Use `-LockRoot` for shared outputs.
-- Configuration defaults to Debug; select Framework for the intended gate. Pass extra native options as separate `-DotnetArgs` arguments, without shell strings; managed-option and response-file overrides are forbidden.
-- `-ResultsDirectory` preserves native path semantics; relative paths resolve from caller CWD. Use separate directories for independent runs; fixed filenames may overwrite evidence, and a shared directory cannot reveal a same-assembly, same-count report written by another process.
+- Journal `--mode Errors` / `Warnings` shows retained compiler rows; missing rows mean unavailable evidence, not zero errors/warnings.
+- Enable `--heartbeat-seconds 60` only for long runs; stderr heartbeats show elapsed time, not actual progress or completion.
+- The worktree lock refuses competing dotcheck runs immediately and only coordinates dotcheck. Use `--lock-root` for shared outputs.
+- `--configuration` defaults to Debug. Select `--framework` for the intended gate. Pass extra native options as separate `--dotnet-args` arguments, without shell strings; managed-option and response-file overrides are forbidden.
+- `--results-directory` preserves native path semantics; relative paths resolve from caller CWD. Use separate directories for independent runs; fixed filenames may overwrite evidence, and a shared directory cannot reveal a same-assembly, same-count report written by another process.
 - Run reads only reports announced by that run and verifies them against started test modules. `report_set_incomplete` (contradiction), `report_set_unverified` (cannot be checked), `missing_trx` and `no_tests` mean the run is not confirmed; do not treat a zero native exit as success. With MTP solutions, a filter that empties a module reports `no_tests`; target the matching project.
-- MTP without `-ResultsDirectory` writes to a new temporary `dotcheck-*` directory listed in `reports`; pass a directory when the TRX must be retained.
-- Cleanup is never automatic. Run `-Clean -ResultsDirectory <owned-directory> -KeepReports <count>` after processes stop: only eligible top-level TRX, without logs/attachments/directories. Zero removes all eligible reports; locked/reparse files are skipped.
-- Enable `-LogPath <new-private-file>` only when full raw evidence is needed: TRX, journals and raw logs may contain secrets despite displayed diagnostic redaction; keep them private and review before sharing.
+- MTP without `--results-directory` writes to a new temporary `dotcheck-*` directory listed in `reports`; pass a directory when the TRX must be retained.
+- Cleanup is never automatic. After processes stop, verify ownership and run `dotcheck --clean --results-directory owned-results --keep-reports 10` only when cleanup is requested: only eligible top-level TRX, without logs/attachments/directories. Zero removes all eligible reports; locked/reparse files are skipped.
+- Enable `--log-path private/run.log` only when full raw evidence is needed: TRX, journals and raw logs may contain secrets despite displayed diagnostic redaction; keep them private and review before sharing.
 - Summed report durations are not parallel wall-clock time; aggregate counts include separate attempts.
-- `-Runner Auto` reads the nearest ancestor global.json. Actual MTP requires its TRX extension, filter support, and a separate runtime gate; simulator coverage is not proof.
+- `--runner Auto` reads the nearest ancestor global.json. Actual MTP requires its TRX extension, filter support, and a separate runtime gate; simulator coverage is not proof.
 - Self-contained Windows x64 and Ubuntu x64 executables need neither PowerShell nor an installed .NET runtime. Build/Run need the project SDK. Use the Linux tar.gz from Bash. VSTest is verified on Ubuntu 24.04 and 26.04 x64. For MTP, check the smoke-tested SDK, runner and TRX extension combination in the compatibility guide before relying on it in CI.
 - Minimal Ubuntu images need the documented system libraries, including ICU. Linux worktree and journal locks share scope only across processes with the same UID and network namespace. Use separate outputs and journals or external coordination for shared container mounts.
 - Use the verified installed command; if command resolution is uncertain, invoke its explicit executable path. Installation and PATH changes require user authorization. Open a new shell after registration.

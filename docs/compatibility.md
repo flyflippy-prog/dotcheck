@@ -211,7 +211,7 @@ Names are case-insensitive. PowerShell-style `-Name` is preserved, with `--Name`
 also accepted. Since v1.3.3, `--kebab-case` is accepted for long options
 (for example, `--max-log-mib`). Put dotcheck options before `--dotnet-args`.
 Within that array, `--no-build`, `--no-restore` and `--results-directory`
-remain native overrides and are rejected. Aliases: `p`, `h`, `?`.
+remain native overrides and are rejected. Short aliases are `-p` / `--p` for Path and `-h` / `--h` / `-?` / `--?` for Help. Quote question marks in shells that expand wildcards.
 Native argv does not run PowerShell's
 parameter binder: arrays use separate tokens or repeated Path/DotnetArgs, while
 `a,b` is a literal filename. With no action, the CLI reads Path. Help supports
@@ -222,40 +222,40 @@ Switch values: absent=false, `-Json`=true, `-Json:true`, `-Json:false`; PowerShe
 may also pass `'-Json:$true'`/`'-Json:$false'` as literal argv. Do not pass a switch
 value as a separate token. Unknown names and invalid modes return exit 2.
 
-| Parameter | Default / range / purpose |
-|---|---|
-| Path (p) | []; literal files/directory/array |
-| Mode | Summary; Failed, Skipped, Slow, Detail, RunErrors; runner/journal also support Errors and Warnings |
-| Test | ''; case-insensitive literal substring; required with Detail; forbidden with Summary/RunErrors/Errors/Warnings |
-| Top | 5; 1..100 |
-| MaxChars | 350; 32..4096 |
-| MaxOutputBytes (1.1.0+) | no cap by default; 1024..2147483647 UTF-8 stdout bytes including newline |
-| StackLines | 0; 0..20, Detail only |
-| Json, Recurse, FailOnSkipped | false |
-| Compact | false; requires Run, Json and Summary where capability compactRun is available |
-| Full | false; use with Run text to show detailed output |
-| Help (h, ?) | false |
-| Version (1.1.0+) | `--version` or `-Version`, optionally with `-Json` and `-MaxOutputBytes` |
-| Install, Uninstall, Build, Run, Clean, LastRun | false |
-| Project | .; file or directory; Build/Run |
-| Configuration | Debug |
-| Framework, Filter | ''; Filter selects executed tests |
-| Runner | Auto; Auto/VSTest/MTP, case-insensitive |
-| NoRestore, NoBuild | false; Build forbids NoBuild |
-| DotnetArgs | []; managed arguments are forbidden; arrays end at the next known option |
-| TimeoutSeconds | 600; 1..86400 |
-| ResultsDirectory, LogPath, JournalPath | ''; relative to CWD; journal parent must exist |
-| RunId | ''; GUID or legacy ISO startedUtc |
-| CheckReuse (1.1.0+) | false; journal inspection only |
-| HeartbeatSeconds | 0; 0..86400; Build/Run only |
-| Reason | ''; nonempty for journal execution; displayed text is bounded/redacted |
-| LockRoot | ''; nearest .git ancestor of the project, otherwise the project directory |
-| MaxWarningDiagnostics | -1; -1..2147483647; -1 disables the threshold |
-| KeepReports | 10; 0..10000 |
-| MaxLogMiB | 64; 1..1024; total native capture / journal snapshot |
-| NotBefore | null; ISO/offset preferred, invariant culture first then current culture; local timezone if omitted; comparisons in UTC |
-| MaxFiles | 100; 1..10000 |
-| MaxFileMiB | 128; 1..1024 |
+| POSIX long option | PowerShell-style option | Default / range / purpose |
+|---|---|---|
+| `--path` | `-Path` | []; literal files/directory/array |
+| `--mode` | `-Mode` | Summary; Failed, Skipped, Slow, Detail, RunErrors; runner/journal also support Errors and Warnings |
+| `--test` | `-Test` | ''; case-insensitive literal substring; required with Detail; forbidden with Summary/RunErrors/Errors/Warnings |
+| `--top` | `-Top` | 5; 1..100 |
+| `--max-chars` | `-MaxChars` | 350; 32..4096 |
+| `--max-output-bytes` | `-MaxOutputBytes` | no cap by default; 1024..2147483647 UTF-8 stdout bytes including newline |
+| `--stack-lines` | `-StackLines` | 0; 0..20, Detail only |
+| `--json`, `--recurse`, `--fail-on-skipped` | `-Json`, `-Recurse`, `-FailOnSkipped` | false |
+| `--compact` | `-Compact` | false; requires Run, Json and Summary where capability compactRun is available |
+| `--full` | `-Full` | false; use with Run text to show detailed output |
+| `--help` | `-Help` | false |
+| `--version` | `-Version` | `--version` or `-Version`, optionally with `-Json` and `-MaxOutputBytes` |
+| `--install`, `--uninstall`, `--build`, `--run`, `--clean`, `--last-run` | `-Install`, `-Uninstall`, `-Build`, `-Run`, `-Clean`, `-LastRun` | false |
+| `--project` | `-Project` | .; file or directory; Build/Run |
+| `--configuration` | `-Configuration` | Debug |
+| `--framework`, `--filter` | `-Framework`, `-Filter` | ''; Filter selects executed tests |
+| `--runner` | `-Runner` | Auto; Auto/VSTest/MTP, case-insensitive |
+| `--no-restore`, `--no-build` | `-NoRestore`, `-NoBuild` | false; Build forbids NoBuild |
+| `--dotnet-args` | `-DotnetArgs` | []; managed arguments are forbidden; arrays end at the next known option |
+| `--timeout-seconds` | `-TimeoutSeconds` | 600; 1..86400 |
+| `--results-directory`, `--log-path`, `--journal-path` | `-ResultsDirectory`, `-LogPath`, `-JournalPath` | ''; relative to CWD; journal parent must exist |
+| `--run-id` | `-RunId` | ''; GUID or legacy ISO startedUtc |
+| `--check-reuse` | `-CheckReuse` | false; journal inspection only |
+| `--heartbeat-seconds` | `-HeartbeatSeconds` | 0; 0..86400; Build/Run only |
+| `--reason` | `-Reason` | ''; nonempty for journal execution; displayed text is bounded/redacted |
+| `--lock-root` | `-LockRoot` | ''; nearest .git ancestor of the project, otherwise the project directory |
+| `--max-warning-diagnostics` | `-MaxWarningDiagnostics` | -1; -1..2147483647; -1 disables the threshold |
+| `--keep-reports` | `-KeepReports` | 10; 0..10000 |
+| `--max-log-mib` | `-MaxLogMiB` | 64; 1..1024; total native capture / journal snapshot |
+| `--not-before` | `-NotBefore` | null; ISO/offset preferred, invariant culture first then current culture; local timezone if omitted; comparisons in UTC |
+| `--max-files` | `-MaxFiles` | 100; 1..10000 |
+| `--max-file-mib` | `-MaxFileMiB` | 128; 1..1024 |
 
 Scalar parameters cannot be repeated. The native executable accepts exact names,
 not PowerShell unique-prefix binding or common parameters such as Verbose.

@@ -68,7 +68,7 @@ GitHub Actions can use its built-in token with `contents: read`; no PAT is neede
 
 ```bash
 mise use -g github:flyflippy-prog/dotcheck@latest
-mise exec -- dotcheck --version -Json
+mise exec -- dotcheck --version --json
 ```
 
 With Mise activated in your shell, run `dotcheck` directly. In CI and coding
@@ -176,7 +176,7 @@ it. Check command resolution before use:
 
 ```powershell
 Get-Command dotcheck -All
-dotcheck --version -Json
+dotcheck --version --json
 ```
 
 Aliases, functions, and older commands can take precedence. Use the explicit
