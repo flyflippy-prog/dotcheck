@@ -88,6 +88,7 @@ internal static partial class Runner
         double? nativeSeconds = null;
         Dictionary<string, object?>? provenance = null;
         string? resultsRoot = o.Get("ResultsDirectory") != "" ? Path.GetFullPath(o.Get("ResultsDirectory")) : null;
+        bool temporaryReports = false;
         Stopwatch? nativeTimer = null;
         StreamWriter? log = null;
         OwnedProcess? owned = null;
@@ -190,7 +191,8 @@ internal static partial class Runner
                     // Separate runs must not overwrite each other's default MTP report names.
                     try
                     {
-                        resultsRoot = Directory.CreateTempSubdirectory("dotcheck-").FullName;
+                        resultsRoot = TemporaryReports.Create(stopRequested.Token);
+                        temporaryReports = true;
                     }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                     {
@@ -417,7 +419,7 @@ internal static partial class Runner
                         string module = warning[prefix.Length..];
                         return capture.Runner.Executions(module) == 1 && links.FilteredModules.Add(module);
                     }
-                    reports = new ReportReader(o.Copy(mode, existing, started), true, journalStarted, links: links,
+                    reports = new ReportReader(o.Copy(mode, existing, started), true, journalStarted || temporaryReports, links: links,
                         acceptFilteredEmpty: allowPartial ? AcceptFilteredEmpty : null).Read();
                     reportExit = Math.Max(reportExit, reports.Exit);
                     if (reports.Payload.GetValueOrDefault("errors") is List<Dictionary<string, object?>> errors)
@@ -659,6 +661,8 @@ internal static partial class Runner
                 p["fact"] = "journal_write_failed";
             }
         }
+        if (temporaryReports && tree == true)
+            TemporaryReports.Complete(resultsRoot!, paths, reports?.Reports);
         return (p, exit);
     }
 

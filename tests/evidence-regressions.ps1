@@ -8,7 +8,7 @@ $root = Join-Path ([IO.Path]::GetTempPath()) ('dotcheck-evidence-' + [guid]::New
 $simulator = Join-Path $PSScriptRoot 'Simulator/bin/Release/net11.0'
 $project = Join-Path $PSScriptRoot 'Simulator/Simulator.csproj'
 $saved = @{}
-foreach ($name in 'PATH', 'DOTCHECK_SIM_CASE', 'DOTCHECK_SIM_SCRIPT', 'DOTCHECK_SIM_LAUNCH_FILE') { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
+foreach ($name in 'PATH', 'TMP', 'TEMP', 'TMPDIR', 'DOTCHECK_SIM_CASE', 'DOTCHECK_SIM_SCRIPT', 'DOTCHECK_SIM_LAUNCH_FILE') { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
 $checks = 0
 $failures = [Collections.Generic.List[string]]::new()
 $temporary = [Collections.Generic.List[string]]::new()
@@ -352,6 +352,7 @@ try {
     Assert ($exit -eq 2 -and $replay.exit -eq 2 -and $replay.status -ne 'pass' -and !$text.Contains('inner.trx')) "T09 report replaced by a directory (exit=$exit status=$($replay.status))"
 
     # T12: default MTP runs get their own directories and need no journal.
+    $env:TMP = $env:TEMP = $env:TMPDIR = $root
     $env:DOTCHECK_SIM_CASE = 'trxpass'
     $runs = foreach ($n in 1..2) {
         $value = & $Tool -Run -Project $project -Runner MTP -Json | ConvertFrom-Json
@@ -361,6 +362,122 @@ try {
     }
     Assert ($temporary.Count -eq 2 -and $temporary[0] -ne $temporary[1] -and
         (Split-Path $temporary[0] -Leaf) -like 'dotcheck-*') 'T12 separate temporary directories'
+
+    # Age only our completion markers. The runner must never sweep unrelated temp files.
+    $marker = '.dotcheck-completed-v3'
+    $expired = [DateTime]::UtcNow.AddDays(-8)
+    $old = $temporary[0]
+    $recent = $temporary[1]
+    [IO.File]::SetLastWriteTimeUtc((Join-Path $old $marker), $expired)
+    [IO.File]::SetLastWriteTimeUtc((Join-Path $recent $marker), [DateTime]::UtcNow.AddDays(-6))
+    $foreign = Join-Path $root 'dotcheck-mtp-foreign'
+    [void][IO.Directory]::CreateDirectory($foreign)
+    $temporary.Add($foreign)
+    Copy-Item -LiteralPath $runs[0].reports[0] -Destination $foreign
+    $cursor = Join-Path $root '.dotcheck-mtp-cursor-v2'
+    [IO.File]::WriteAllText($cursor, '')
+    if ($IsLinux) {
+        $name = '.dotcheck-pending-' + [IO.File]::ReadAllLines((Join-Path $old $marker))[1]
+        $pending = Join-Path $old $name
+        [void][IO.Directory]::CreateDirectory($pending)
+        & chmod 700 $pending
+        [IO.File]::WriteAllText((Join-Path $pending '.owner'), $name)
+        [IO.File]::Move($runs[0].reports[0], (Join-Path $pending (Split-Path $runs[0].reports[0] -Leaf)))
+    }
+    $next = & $Tool -Run -Project $project -Runner MTP -Json | ConvertFrom-Json
+    Assert ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $next.reports[0])) 'MTP cleanup preserves the current result'
+    $changed = Split-Path $next.reports[0]
+    $temporary.Add($changed)
+    Assert (!(Test-Path -LiteralPath $old)) 'MTP expires completed reports'
+    Assert ([IO.File]::Exists($cursor) -and [IO.FileInfo]::new($cursor).Length -eq 0) 'MTP skips corrupt cursor without overwriting it'
+    if ($IsLinux) {
+        [IO.File]::Delete($cursor)
+        & mkfifo $cursor
+        if ($LASTEXITCODE) { throw 'Cannot create FIFO fixture' }
+        $start = [Diagnostics.ProcessStartInfo]::new($Tool)
+        foreach ($arg in '-Run', '-Project', $project, '-Runner', 'MTP', '-Json') { $start.ArgumentList.Add($arg) }
+        $start.UseShellExecute = $false
+        $start.RedirectStandardOutput = $true
+        $child = [Diagnostics.Process]::Start($start)
+        if (!$child.WaitForExit(30000)) { $child.Kill($true); throw 'FIFO blocked cleanup' }
+        $fifoRun = $child.StandardOutput.ReadToEnd() | ConvertFrom-Json
+        Assert ($child.ExitCode -eq 0) 'MTP skips FIFO cursor'
+        $temporary.Add((Split-Path $fifoRun.reports[0]))
+        [IO.File]::Delete($cursor)
+    }
+    Assert (Test-Path -LiteralPath $runs[1].reports[0]) 'MTP retains recent reports'
+    Assert (Test-Path -LiteralPath (Join-Path $foreign (Split-Path $runs[0].reports[0] -Leaf))) 'MTP skips unmarked directories'
+    [IO.File]::SetLastWriteTimeUtc((Join-Path $recent $marker), $expired)
+    [IO.File]::SetLastWriteTimeUtc((Join-Path $changed $marker), $expired)
+    $stamp = [IO.File]::GetLastWriteTimeUtc($next.reports[0])
+    $bytes = [IO.File]::ReadAllBytes($next.reports[0])
+    $bytes[0] = 33
+    [IO.File]::WriteAllBytes($next.reports[0], $bytes)
+    [IO.File]::SetLastWriteTimeUtc($next.reports[0], $stamp)
+    $extra = Join-Path $recent 'foreign.trx'
+    Copy-Item -LiteralPath $runs[1].reports[0] -Destination $extra
+    $last = & $Tool -Run -Project $project -Runner MTP -Json | ConvertFrom-Json
+    Assert ($LASTEXITCODE -eq 0) 'MTP skips unexpected files without affecting execution'
+    $temporary.Add((Split-Path $last.reports[0]))
+    Assert ((Test-Path -LiteralPath $extra) -and (Test-Path -LiteralPath $runs[1].reports[0])) 'MTP preserves directories with additional reports'
+    Assert (Test-Path -LiteralPath $next.reports[0]) 'MTP skips changed reports'
+
+    $trace = Join-Path $root 'trace.txt'
+    Set-Content -LiteralPath $trace -Value @("@trx a.trx|$a", "@trx b.trx|$b", (Running $a), (Running $b), (Artifacts 'a.trx'), '', (Artifacts 'b.trx' 'Out'), (Summary 2))
+    $env:DOTCHECK_SIM_CASE = 'script'
+    $env:DOTCHECK_SIM_SCRIPT = $trace
+    $pair = & $Tool -Run -Project $project -Runner MTP -Json | ConvertFrom-Json
+    Assert ($LASTEXITCODE -eq 0 -and $pair.reports.Count -eq 2) 'MTP pair registered'
+    $directory = Split-Path $pair.reports[0]
+    $temporary.Add($directory)
+    [IO.File]::SetLastWriteTimeUtc((Join-Path $directory $marker), $expired)
+    $env:DOTCHECK_SIM_CASE = 'trxpass'
+    $lock = [IO.File]::Open((Join-Path $directory 'b.trx'), 'Open', 'Read', 'None')
+    try {
+        $busy = & $Tool -Run -Project $project -Runner MTP -Json | ConvertFrom-Json
+        Assert ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $lock.Name)) 'MTP leaves locked report'
+        $temporary.Add((Split-Path $busy.reports[0]))
+    } finally { $lock.Dispose() }
+    $retry = & $Tool -Run -Project $project -Runner MTP -Json | ConvertFrom-Json
+    Assert ($LASTEXITCODE -eq 0 -and !(Test-Path -LiteralPath $directory)) 'MTP retries partial cleanup'
+    $temporary.Add((Split-Path $retry.reports[0]))
+
+    # Fill the first batch with directories that cannot be removed.
+    $queue = Join-Path $root 'queue'
+    [void][IO.Directory]::CreateDirectory($queue)
+    $env:TMP = $env:TEMP = $env:TMPDIR = $queue
+    [IO.File]::WriteAllText((Join-Path $queue '.dotcheck-mtp-cursor-v2'), '')
+    $source = Split-Path $retry.reports[0]
+    $template = [IO.File]::ReadAllText((Join-Path $source $marker))
+    foreach ($n in 0..32) {
+        $name = 'dotcheck-mtp-{0:D3}' -f $n
+        $folder = Join-Path $queue $name
+        [void][IO.Directory]::CreateDirectory($folder)
+        $temporary.Add($folder)
+        Copy-Item -LiteralPath $retry.reports[0] -Destination $folder
+        $stampPath = Join-Path $folder $marker
+        [IO.File]::WriteAllText($stampPath, $template.Replace((Split-Path $source -Leaf), $name))
+        [IO.File]::SetLastWriteTimeUtc($stampPath, $expired)
+        if ($n -lt 32) { [IO.File]::WriteAllText((Join-Path $folder 'keep.log'), 'foreign') }
+    }
+    $firstSweep = & $Tool -Run -Project $project -Runner MTP -Json | ConvertFrom-Json
+    Assert ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $folder)) 'MTP limits the first sweep to 32 candidates'
+    $temporary.Add((Split-Path $firstSweep.reports[0]))
+    $secondSweep = & $Tool -Run -Project $project -Runner MTP -Json | ConvertFrom-Json
+    Assert ($LASTEXITCODE -eq 0 -and !(Test-Path -LiteralPath $folder)) 'MTP advances past 32 protected directories'
+    $temporary.Add((Split-Path $secondSweep.reports[0]))
+    Assert (@(Get-ChildItem -LiteralPath $queue -Recurse -Filter 'keep.log').Count -eq 32) 'MTP preserves all protected directories'
+    if ($IsLinux) {
+        $protected = Split-Path $firstSweep.reports[0]
+        $unowned = Join-Path $protected ('.dotcheck-pending-' + [IO.File]::ReadAllLines((Join-Path $protected $marker))[1])
+        [void][IO.Directory]::CreateDirectory($unowned)
+        & chmod 700 $unowned
+        [IO.File]::SetLastWriteTimeUtc((Join-Path $protected $marker), $expired)
+        $check = & $Tool -Run -Project $project -Runner MTP -Json | ConvertFrom-Json
+        $temporary.Add((Split-Path $check.reports[0]))
+        Assert ($LASTEXITCODE -eq 0 -and [IO.Directory]::Exists($unowned) -and [IO.File]::Exists($firstSweep.reports[0])) 'MTP preserves unowned empty staging directory'
+    }
+    $env:TMP = $env:TEMP = $env:TMPDIR = $root
 
     # T17: an unavailable temporary directory stops before the native launch.
     $launches = Join-Path $root 'launches'

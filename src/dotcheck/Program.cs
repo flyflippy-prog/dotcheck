@@ -37,7 +37,7 @@ try
         "-Top 5 (1..100); -MaxChars 350 (32..4096); -StackLines 0 (0..20, Detail only); -Json.",
         "-TimeoutSeconds 600; -MaxLogMiB 64; -HeartbeatSeconds 0 (stderr elapsed only).",
         "-NoBuild/-NoRestore require matching outputs/dependencies; -DotnetArgs takes separate argv tokens.",
-        "-ResultsDirectory is relative to caller; MTP defaults to a new temporary directory; no automatic cleanup.",
+        "-ResultsDirectory is relative to caller; later default MTP runs may remove temporary reports after 7 days.",
         "-JournalPath <private.jsonl> -Reason <reason>; -LastRun|-RunId <GUID|legacy-start> never launches dotnet.",
         "-CheckReuse with journal inspection compares recorded inputs and reports reuse confidence.",
         "-Clean -ResultsDirectory <owned-directory> [-KeepReports 10]; 0 deletes all eligible top-level TRX.",

@@ -2,6 +2,13 @@
 
 This changelog records user-facing changes and compatibility notes for dotcheck.
 
+## Unreleased
+
+### Changed
+
+- Later default MTP runs try to remove completed temporary reports after seven
+  days. Use `-ResultsDirectory` for long-term retention and journal replay.
+
 ## 1.4.0
 
 ### Fixed

@@ -4,6 +4,7 @@ $ErrorActionPreference = 'Stop'
 $Tool = (Resolve-Path -LiteralPath $Tool).Path
 $root = Join-Path ([IO.Path]::GetTempPath()) ('dotcheck mtp ' + [guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($root)
+$env:TMP = $env:TEMP = $env:TMPDIR = $root
 $sdk = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../global.json') -Raw | ConvertFrom-Json
 $sdk | Add-Member -NotePropertyName test -NotePropertyValue @{ runner = 'Microsoft.Testing.Platform' }
 $sdk | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $root 'global.json')
@@ -95,12 +96,27 @@ try {
     if ($LASTEXITCODE -ne 0 -or $replay.reportVerification -ne 'checked' -or $replay.reportIdentityVerification -ne 'matched') {
         throw 'MTP default report was not replayable'
     }
+    # Expire only this run's marker, then exercise real MTP and journal replay.
+    $expired = Split-Path $recorded.reports[0]
+    [IO.File]::SetLastWriteTimeUtc((Join-Path $expired '.dotcheck-completed-v3'), [DateTime]::UtcNow.AddDays(-8))
+    $json = & $Tool -Run -Project './MtpSmoke.csproj' -Filter 'FullyQualifiedName~BclArithmetic' -NoBuild -NoRestore -Json
+    $code = $LASTEXITCODE
+    $fresh = $json | ConvertFrom-Json
+    if ($fresh.reports) { $temporary.Add((Split-Path $fresh.reports[0])) }
+    if ($code -ne 0 -or (Test-Path -LiteralPath $expired) -or !(Test-Path -LiteralPath $defaults[0].reports[0])) {
+        throw 'MTP cleanup must expire only the old report directory'
+    }
+    $json = & $Tool -RunId $recorded.runId -JournalPath 'default.jsonl' -Json
+    $replay = $json | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 2 -or $replay.status -eq 'pass') {
+        throw 'MTP replay accepted an expired report'
+    }
     $assets = Get-Content -LiteralPath (Join-Path $root 'obj/project.assets.json') -Raw | ConvertFrom-Json -AsHashtable
     $versions = @($assets.libraries.Keys | Where-Object { $_ -match '^Microsoft\.Testing\.(Platform|Extensions\.TrxReport)/' })
     if ($versions.Count -ne 2) { throw 'Expected resolved platform and TRX extension package versions' }
     $version = & dotnet --version
     if ($LASTEXITCODE) { throw 'Could not read the SDK version' }
-    "PASS MTP filtered pass, failure, no matches, missing-report replay and default directories SDK=$version MSTest.Sdk=4.5.3 $($versions -join ' ')"
+    "PASS MTP filtered pass, failure, no matches, missing-report replay, default directories and expiry SDK=$version MSTest.Sdk=4.5.3 $($versions -join ' ')"
 } finally {
     Pop-Location
     foreach ($directory in $temporary) {

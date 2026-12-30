@@ -6,6 +6,105 @@ Directory.CreateDirectory(root);
 string fixture = Path.GetFullPath(args.Length > 0 ? args[0] : "tests/fixtures");
 int checks = 0;
 void Check(bool condition, string name) { if (!condition) { throw new Exception("FAIL " + name); } checks++; }
+var sweepRoot = Directory.CreateDirectory(Path.Combine(root, "sweep"));
+var sweepDirs = new List<DirectoryInfo>();
+foreach (string name in new[] { "dotcheck-mtp-a", "dotcheck-mtp-b" })
+{
+    var directory = sweepRoot.CreateSubdirectory(name);
+    sweepDirs.Add(directory);
+    var path = Path.Combine(directory.FullName, "test.trx");
+    File.WriteAllText(path, "fixture");
+    var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
+    TemporaryReports.Complete(directory.FullName, [path], [new Report { Path = path, Sha256 = digest }]);
+}
+TemporaryReports.Sweep(sweepRoot, "", DateTime.UtcNow.AddDays(1), default, () => true);
+Check(!Directory.Exists(sweepDirs[0].FullName) && Directory.Exists(sweepDirs[1].FullName), "MTP finishes one file despite elapsed budget");
+TemporaryReports.Sweep(sweepRoot, "", DateTime.UtcNow.AddDays(1), default);
+Check(!Directory.Exists(sweepDirs[1].FullName), "MTP resumes after elapsed budget");
+var queueRoot = Directory.CreateDirectory(Path.Combine(root, "cursor-queue"));
+for (int index = 0; index < 33; index++)
+{
+    var directory = queueRoot.CreateSubdirectory($"dotcheck-mtp-{index:D3}");
+    var reportPath = Path.Combine(directory.FullName, "test.trx");
+    File.WriteAllText(reportPath, "fixture");
+    var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(reportPath)));
+    TemporaryReports.Complete(directory.FullName, [reportPath], [new Report { Path = reportPath, Sha256 = hash }]);
+    if (index < 32)
+        File.WriteAllText(Path.Combine(directory.FullName, "foreign.log"), "keep");
+}
+string cursorDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "dotcheck", "mtp-cleanup");
+Directory.CreateDirectory(cursorDir);
+string cursorPath = Path.Combine(cursorDir, NamedLock.Key(queueRoot.FullName) + ".cursor");
+try
+{
+    foreach (string invalid in new[] { "", "bad", new string('x', 129) })
+    {
+        File.WriteAllText(cursorPath, invalid);
+        TemporaryReports.Sweep(queueRoot, "", DateTime.UtcNow.AddDays(1), default, () => false);
+        Check(Directory.Exists(Path.Combine(queueRoot.FullName, "dotcheck-mtp-032")), "MTP first sweep with corrupt cursor");
+        TemporaryReports.Sweep(queueRoot, "", DateTime.UtcNow.AddDays(1), default, () => false);
+        Check(!Directory.Exists(Path.Combine(queueRoot.FullName, "dotcheck-mtp-032")), "MTP advances after corrupt cursor");
+        var repeat = queueRoot.CreateSubdirectory("dotcheck-mtp-032");
+        var path = Path.Combine(repeat.FullName, "test.trx");
+        File.WriteAllText(path, "fixture");
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
+        TemporaryReports.Complete(repeat.FullName, [path], [new Report { Path = path, Sha256 = hash }]);
+    }
+}
+finally { File.Delete(cursorPath); }
+using (var cancelled = new CancellationTokenSource())
+using (var input = new MemoryStream(new byte[16384]))
+{
+    cancelled.Cancel();
+    bool interrupted = false;
+    try
+    {
+        TemporaryReports.Matches(input, "", cancelled.Token);
+    }
+    catch (OperationCanceledException) { interrupted = true; }
+    Check(interrupted && input.Position < input.Length, "MTP hash observes cancellation while reading");
+}
+if (OperatingSystem.IsLinux())
+{
+    var raceRoot = Directory.CreateDirectory(Path.Combine(root, "race"));
+    string racePath = Path.Combine(raceRoot.FullName, "test.trx");
+    File.WriteAllText(racePath, "owned");
+    string originalHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(racePath)));
+    bool deleted = TemporaryReports.DeleteVerified(new FileInfo(racePath), originalHash, default, ".dotcheck-pending-test",
+        () => File.WriteAllText(racePath, "other"));
+    Check(!deleted && File.ReadAllText(racePath) == "other", "MTP retains replacement between checks");
+    File.WriteAllText(racePath, "owned");
+    using var cancellation = new CancellationTokenSource();
+    bool observed = false;
+    try
+    {
+        TemporaryReports.DeleteVerified(new FileInfo(racePath), originalHash, cancellation.Token, ".dotcheck-pending-test",
+            () => cancellation.Cancel());
+    }
+    catch (OperationCanceledException) { observed = true; }
+    Check(observed && File.ReadAllText(racePath) == "owned", "MTP cancellation retains original before move");
+    using var afterCancellation = new CancellationTokenSource();
+    observed = false;
+    try
+    {
+        TemporaryReports.DeleteVerified(new FileInfo(racePath), originalHash, afterCancellation.Token,
+            ".dotcheck-pending-test", afterMove: () => afterCancellation.Cancel());
+    }
+    catch (OperationCanceledException) { observed = true; }
+    Check(observed && File.ReadAllText(racePath) == "owned" &&
+        !Directory.Exists(Path.Combine(raceRoot.FullName, ".dotcheck-pending-test")), "MTP cancellation restores report after move");
+    File.WriteAllText(racePath, "owned");
+    try
+    {
+        TemporaryReports.DeleteVerified(new FileInfo(racePath), originalHash, default, ".dotcheck-pending-test",
+            afterMove: () => { File.WriteAllText(racePath, "foreign"); throw new OperationCanceledException(); });
+    }
+    catch (IOException) { }
+    catch (OperationCanceledException) { }
+    Check(File.ReadAllText(racePath) == "foreign" &&
+        File.ReadAllText(Path.Combine(raceRoot.FullName, ".dotcheck-pending-test", "test.trx")) == "owned",
+        "MTP restore conflict preserves both reports");
+}
 void Invalid(string code, Action action, string name)
 {
     try

@@ -5,6 +5,7 @@ $ErrorActionPreference = 'Stop'
 $Tool = (Resolve-Path -LiteralPath $Tool).Path
 $root = Join-Path ([IO.Path]::GetTempPath()) ('dotcheck runners ' + [guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($root)
+$env:TMP = $env:TEMP = $env:TMPDIR = $root
 $sdk = (Get-Content -LiteralPath (Join-Path $PSScriptRoot '../global.json') -Raw | ConvertFrom-Json).sdk.version
 $installed = @(& dotnet --list-sdks) -replace ' .*'
 $results = [Collections.Generic.List[string]]::new()
