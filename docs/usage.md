@@ -13,13 +13,18 @@ the executable by its full path; see [installation](installation.md). Run build
 and test commands from the project checkout so the intended `global.json` and
 SDK selection apply. Replace example project paths and test names with your own.
 
-POSIX-style long aliases work in Bash and other shells:
+Both styles work in Bash and PowerShell. Choose one of these equivalent commands.
 
 ```bash
 dotcheck --run --project tests/App.Tests/App.Tests.csproj --json --compact --max-output-bytes 4096
 ```
 
-Place dotcheck options before `--dotnet-args`.
+```powershell
+dotcheck -Run -Project tests/App.Tests/App.Tests.csproj -Json -Compact -MaxOutputBytes 4096
+```
+
+See the [complete CLI inventory](compatibility.md#complete-cli-inventory).
+Place dotcheck options before `--dotnet-args` or `-DotnetArgs`.
 
 ## What it adds to a development workflow
 

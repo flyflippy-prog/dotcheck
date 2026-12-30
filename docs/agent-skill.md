@@ -14,6 +14,8 @@ fallback rather than installing software automatically.
 
 For a quick start, copy the [AGENTS.md block](../README.md#complete-section-to-copy-into-agentsmd) or install the skill below. Use the recorded run ID when several agents share a journal.
 
+The skill uses POSIX long options in Bash and PowerShell. Both shells also accept PowerShell-style aliases. See the [complete CLI inventory](compatibility.md#complete-cli-inventory).
+
 ## Install into an agent workspace
 
 Review and obtain the complete
