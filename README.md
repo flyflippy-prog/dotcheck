@@ -245,7 +245,9 @@ Relative `-ResultsDirectory` paths resolve from the caller's current directory.
 Without it, MTP runs use a new temporary `dotcheck-*` directory and VSTest
 keeps its usual location. Give concurrent writers of the same test assembly
 separate directories.
-Reports are retained unless cleanup is requested explicitly:
+In the unreleased cleanup update, later default MTP runs try to remove their completed temporary reports after
+seven days. Use an explicit directory for long-term replay. To clean a directory
+you own, run:
 
 ```powershell
 & $dc -Clean -ResultsDirectory .\owned-results -KeepReports 10
@@ -370,8 +372,8 @@ These instructions apply to dotcheck v1.4.0.
 - Configuration defaults to Debug; select Framework for the intended gate. Pass extra native options as separate `-DotnetArgs` arguments, without shell strings; managed-option and response-file overrides are forbidden.
 - `-ResultsDirectory` preserves native path semantics; relative paths resolve from caller CWD. Use separate directories for independent runs; fixed filenames may overwrite evidence, and a shared directory cannot reveal a same-assembly, same-count report written by another process.
 - Run reads only reports announced by that run and verifies them against started test modules. `report_set_incomplete` (contradiction), `report_set_unverified` (cannot be checked), `missing_trx` and `no_tests` mean the run is not confirmed; do not treat a zero native exit as success. With MTP solutions, a filter that empties a module reports `no_tests`; target the matching project.
-- MTP without `-ResultsDirectory` writes to a new temporary `dotcheck-*` directory listed in `reports`; pass a directory when the TRX must be retained.
-- Cleanup is never automatic. Run `-Clean -ResultsDirectory <owned-directory> -KeepReports <count>` after processes stop: only eligible top-level TRX, without logs/attachments/directories. Zero removes all eligible reports; locked/reparse files are skipped.
+- MTP without `-ResultsDirectory` writes to a new temporary `dotcheck-*` directory listed in `reports`. In the unreleased cleanup update, later default MTP runs may remove completed temporary reports after seven days. Use an explicit directory for long-term replay.
+- For explicit cleanup run `-Clean -ResultsDirectory <owned-directory> -KeepReports <count>` after processes stop: only eligible top-level TRX, without logs/attachments/directories. Zero removes all eligible reports; locked/reparse files are skipped.
 - Enable `-LogPath <new-private-file>` only when full raw evidence is needed: TRX, journals and raw logs may contain secrets despite displayed diagnostic redaction; keep them private and review before sharing.
 - Summed report durations are not parallel wall-clock time; aggregate counts include separate attempts.
 - `-Runner Auto` reads the nearest ancestor global.json. Actual MTP requires its TRX extension, filter support, and a separate runtime gate; simulator coverage is not proof.

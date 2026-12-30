@@ -17,6 +17,7 @@ project; report and journal inspection do not launch dotnet.
 | RunEvidence.cs | Runner announcements, TRX result-to-assembly links, report-set and path checks |
 | Journal.cs | Paired records, bounded snapshots, legacy reading, report revalidation |
 | Setup.cs | Explicit report cleanup and transactional manual PATH registration |
+| TemporaryReports.cs | Temporary MTP directories and expiry of completed reports |
 | Output.cs | UTF-8 response budget, rendering and diagnostic redaction |
 | ToolIdentity.cs | Version, build identity and executable capabilities |
 | JsonOutputContext.cs | Source-generated JSON metadata |

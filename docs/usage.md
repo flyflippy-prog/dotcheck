@@ -166,8 +166,9 @@ filter that leaves a test module empty reports `no_tests`; run the matching
 project instead.
 
 MTP runs without `-ResultsDirectory` write to a new system temporary
-directory, listed in `reports`; copy them or pass a directory if they must
-outlive temporary storage. When several processes may write the same test
+directory, listed in `reports`. In the unreleased cleanup update, later default MTP runs may remove completed
+temporary reports after seven days, including those referenced by a journal.
+Use an explicit directory for long-term replay. When several processes may write the same test
 assembly, give each its own results directory.
 
 Use a separate results directory for each run and preserve the exit code before

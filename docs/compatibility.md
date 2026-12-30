@@ -131,9 +131,20 @@ restricted Docker profile run the VSTest checks.
 Relative results paths resolve from the caller's current directory.
 Without `-ResultsDirectory`, VSTest keeps its own layout. MTP, including
 Auto selection, receives a new `dotcheck-*` directory under the system temp
-directory for every run. Its reports stay there for replay until the operating
-system or the user removes them; dotcheck never deletes them. Pass an explicit
-directory for long-term retention. If the temporary directory cannot be
+directory for every run. In the unreleased cleanup update, later default MTP runs try to remove completed
+temporary reports after seven days. Cleanup requires a completion marker and
+matching top-level TRX names, sizes, modification times and SHA-256 hashes.
+Each run attempts up to 32 expired directories. When user-local state is
+available, dotcheck saves its position there for the next run. A two-second
+budget limits new work after the first attempt. A file already being checked
+can take longer. Later runs can resume partial cleanup. It skips unmarked
+directories, links, unexpected files and nested layouts. Locked files can
+prevent cleanup. On Linux, cleanup checks the report before moving it into
+a private subdirectory. After interruption, a later run can recover the
+staged report if it matches the marker and its original path is free.
+The operating system may remove temporary reports sooner.
+Use an explicit directory for long-term retention and journal replay.
+If the temporary directory cannot be
 created, the run stops before launch with exit 2 and
 `condition=results_directory_unavailable`.
 The worktree lock refuses competing dotcheck runs immediately. Linux lock keys
